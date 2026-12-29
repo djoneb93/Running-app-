@@ -197,3 +197,80 @@ export function voilier() {
   a.ajouter('mur', voile([0.2, 2, 0, 0.2, 13, 0, -4.4, 2, 0.5]), 0xfbfaf5).ajouter('mur', voile([4.6, 1.2, 0, 0.6, 11.5, 0, 0.7, 1.7, 0.6]), 0xfbfaf5);
   return a.fini();
 }
+
+// ————— Vie de plage —————
+
+export function serviette({ c1, c2 }) {
+  const a = new Assemblage();
+  for (let i = 0; i < 7; i++) a.boite('mur', [0.95, 0.025, 0.29], [0, 0.03, -0.87 + i * 0.29], i % 2 ? c1 : c2);
+  return a.boite('mur', [0.34, 0.26, 0.2], [0.75, 0.13, -0.6], c1).fini(); // sac de plage
+}
+
+/** Chaise de plage en toile ; l'assise est à 44 cm. */
+export function chaise({ c1, c2 }) {
+  const a = new Assemblage(), bois = 0xa9824f;
+  for (let i = 0; i < 5; i++) a.boite('mur', [0.11, 0.02, 0.5], [-0.24 + i * 0.12, 0.44, 0.04], i % 2 ? c1 : c2);
+  a.m.makeRotationX(-0.22).setPosition(0, 0.44, -0.22);
+  for (let i = 0; i < 5; i++) a.boite('mur', [0.11, 0.62, 0.02], [-0.24 + i * 0.12, 0.33, 0], i % 2 ? c1 : c2);
+  for (const x of [-0.32, 0.32]) a.boite('mur', [0.04, 0.7, 0.04], [x, 0.33, 0], bois);
+  a.m.identity();
+  for (const x of [-0.32, 0.32]) for (const z of [-0.2, 0.28]) a.boite('mur', [0.04, 0.44, 0.04], [x, 0.22, z], bois);
+  return a.fini();
+}
+
+export function filet() {
+  const a = new Assemblage(), L = 7, fil = 0xf4f1e6;
+  for (const x of [-L / 2, L / 2]) a.cylindre('mur', [0.05, 0.06, 2.6, 10], [x, 1.3, 0], 0xe0b23c);
+  for (const y of [2.4, 1.5]) a.boite('mur', [L, 0.07, 0.02], [0, y, 0], y > 2 ? 0xffffff : 0x2c6fb0);
+  for (let i = 1; i < 28; i++) a.boite('mur', [0.012, 0.9, 0.012], [-L / 2 + (i * L) / 28, 1.95, 0], fil);
+  for (let i = 1; i < 5; i++) a.boite('mur', [L, 0.012, 0.012], [0, 1.5 + i * 0.18, 0], fil);
+  return a.fini();
+}
+
+/** Radiocassette et glacière, pour la piste de danse. */
+export function sono() {
+  const a = new Assemblage(), n = 0x1c1d22;
+  a.boite('mur', [0.75, 0.36, 0.2], [0, 0.6, 0], n).boite('mur', [0.6, 0.03, 0.03], [0, 0.86, 0], 0xb8bcc0).boite('neon', [0.2, 0.03, 0.01], [0, 0.72, 0.105], 0x3cffc0, 1.4);
+  for (const x of [-0.24, 0.24]) { a.m.makeRotationX(PI / 2).setPosition(x, 0.58, 0.1); a.cylindre('mur', [0.12, 0.12, 0.03, 20], [0, 0, 0], 0x8b8f94).cylindre('mur', [0.05, 0.05, 0.05, 12], [0, 0, 0], 0x33363c); a.m.identity(); }
+  a.boite('mur', [0.8, 0.36, 0.45], [0, 0.2, 0], 0xd8423a).boite('mur', [0.82, 0.07, 0.47], [0, 0.4, 0], 0xf4f1e6);
+  return a.fini();
+}
+
+export function feuDeCamp() {
+  const a = new Assemblage();
+  for (let i = 0; i < 6; i++) { a.m.makeRotationZ(0.95).premultiply(new THREE.Matrix4().makeRotationY(i * PI / 3)); a.cylindre('mur', [0.05, 0.06, 0.8, 8], [0.12, 0.3, 0], 0x3a281a); a.m.identity(); }
+  for (let i = 0; i < 10; i++) a.ajouter('mur', new THREE.SphereGeometry(0.13, 8, 6).scale(1.2, 0.7, 1).translate(Math.cos(i * 0.628) * 0.62, 0.05, Math.sin(i * 0.628) * 0.62), i % 2 ? 0x77706a : 0x5f5a55);
+  return a.fini();
+}
+
+export function cerfVolant() {
+  const a = new Assemblage(), C = [0xff3d6e, 0xffc52e, 0x27b7c9, 0x7a4fd0];
+  const tri = (p) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2)); g.computeVertexNormals(); return g; };
+  a.ajouter('mur', tri([0, 1.1, 0, -0.9, 0.2, 0.12, 0, 0.2, 0]), C[0]).ajouter('mur', tri([0, 1.1, 0, 0, 0.2, 0, 0.9, 0.2, 0.12]), C[1]).ajouter('mur', tri([-0.9, 0.2, 0.12, 0, -1.4, 0, 0, 0.2, 0]), C[2]).ajouter('mur', tri([0.9, 0.2, 0.12, 0, 0.2, 0, 0, -1.4, 0]), C[3]);
+  for (let i = 0; i < 8; i++) a.boite('mur', [0.22 - i * 0.015, 0.1, 0.02], [Math.sin(i * 1.1) * 0.22, -1.6 - i * 0.32, 0], C[i % 4]);
+  return a.fini();
+}
+
+/** Hors-bord blanc à liseré rose, l'avant vers +z. */
+export function horsBord() {
+  const a = new Assemblage(), F = new THREE.Shape();
+  F.moveTo(-1.1, -4.2); F.lineTo(1.1, -4.2); F.lineTo(1.15, 0.5); F.quadraticCurveTo(0.95, 3, 0, 5.2); F.quadraticCurveTo(-0.95, 3, -1.15, 0.5); F.closePath();
+  const coque = new THREE.ExtrudeGeometry(F, { depth: 0.85, bevelEnabled: true, bevelSize: 0.12, bevelThickness: 0.12, bevelSegments: 3 }).rotateX(PI / 2).translate(0, 1.05, 0);
+  a.ajouter('mur', coque, 0xf7f5f0).boite('mur', [2.52, 0.12, 5], [0, 0.72, -1.7], 0xff3f86).boite('mur', [1.7, 0.08, 3], [0, 1.2, -1.9], 0x5b3b2a);
+  for (const z of [-1.2, -2.6]) a.boite('mur', [1.6, 0.35, 0.5], [0, 1.35, z], 0xf1ede2).boite('mur', [1.6, 0.5, 0.12], [0, 1.65, z - 0.25], 0xf1ede2);
+  a.m.makeRotationX(-0.75).setPosition(0, 1.35, 0.3); a.boite('verre', [1.7, 0.75, 0.04], [0, 0.2, 0], 0x33424a); a.m.identity();
+  return a.boite('mur', [0.5, 0.9, 0.5], [0, 0.9, -4.5], 0x202226).fini();
+}
+
+export function planche() {
+  const a = new Assemblage();
+  a.ajouter('mur', new THREE.SphereGeometry(1, 24, 10).scale(0.38, 0.07, 1.65), 0xf2f0e8).boite('mur', [0.1, 0.02, 2.6], [0, 0.066, 0], 0x1fa5a0);
+  return a.fini();
+}
+
+export function parapluie(couleur) {
+  const a = new Assemblage();
+  a.cylindre('mur', [0.012, 0.012, 1, 6], [0, 0.35, 0], 0x2a2a2c);
+  for (let i = 0; i < 8; i++) a.ajouter('mur', new THREE.SphereGeometry(0.62, 3, 5, i * PI / 4, PI / 4, 0, PI / 2.5).scale(1, 0.62, 1).translate(0, 0.46, 0), i % 2 ? couleur : new THREE.Color(couleur).multiplyScalar(0.8));
+  return a.fini();
+}

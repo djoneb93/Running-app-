@@ -7,6 +7,8 @@ import { paves, sable, ecume } from './textures.js';
 import { immeuble, tour } from './batiments.js';
 import { Foule } from './gens.js';
 import { Rendu } from './rendu.js';
+import { Voute } from './ciel.js';
+import { Plage, PAS_SCENE, centreScene } from './plage.js';
 import grassJpg from '../assets/grass.jpg';
 import dirtJpg from '../assets/dirt_color.jpg';
 import waterJpg from '../assets/waternormals.jpg';
@@ -20,7 +22,10 @@ export const HEURES = {
   aube: { nom: 'Lever du soleil', elev: 5, azim: 143, soleil: 0xffa566, force: 4, brume: 0xe2b79c, ambiance: 1.1, expo: 0.62, nuit: 0.35, air: .3, rayons: .5 },
   matin: { nom: 'Matin', elev: 26, azim: 108, soleil: 0xffe6c4, force: 5.2, brume: 0xbfd3e0, ambiance: 0.5, expo: 0.66, nuit: 0, air: .35, rayons: .7 },
   midi: { nom: 'Journée', elev: 52, azim: 62, soleil: 0xfff5e6, force: 5.2, brume: 0xb3cde2, ambiance: 0.36, expo: 0.66, nuit: 0, air: .2, rayons: .5 },
-  soir: { nom: 'Tombée du soir', elev: 2.2, azim: 232, soleil: 0xff8a5a, force: 0.9, brume: 0xa88f9f, ambiance: 1.5, expo: 1.3, nuit: 1, air: .25, rayons: 0 },
+  soir: { nom: 'Coucher de soleil', elev: 4.2, azim: 184, soleil: 0xff7a52, force: 2.2, brume: 0xe0787c, ambiance: 1, expo: 0.8, nuit: 0.85, air: .22, rayons: .45,
+    voute: { haut: 0x2a2a78, milieu: 0xc04a96, bas: 0xff8a58, astre: 0xffb062, nuage: 0xf0609a, taille: 0.05, etoiles: 0, gain: { Astre: 5, Bas: 1.35, Milieu: 0.9, Nuage: 0.9 } } },
+  nuit: { nom: 'Nuit', elev: 24, azim: 146, soleil: 0x9fb8ff, force: 0.5, brume: 0x1d1a3e, ambiance: 1.35, expo: 1.1, nuit: 1, air: .05, rayons: 0,
+    voute: { haut: 0x070b24, milieu: 0x141a44, bas: 0x4a2a5e, astre: 0xf4f1e4, nuage: 0x2c2c58, taille: 0.026, etoiles: 1, gain: { Astre: 1.5, Bas: 0.9 } } },
 };
 export const METEOS = {
   clair: { nom: 'Clair', densite: 0.00085, nuages: 0.36, soleil: 1, pluie: 0 },
@@ -29,11 +34,12 @@ export const METEOS = {
   pluie: { nom: 'Pluie', densite: 0.0035, nuages: 1, soleil: 0.15, pluie: 1, flaques: 1 },
 };
 const QUALITES = {
-  basse: { ombre: 1024, ratio: 1, herbe: 0.4, fin: 30, gens: 6, miroir: 0.35 },
-  moyenne: { ombre: 2048, ratio: 1.25, herbe: 0.8, fin: 55, gens: 11, miroir: 0.5, cinema: { ms: 4, ao: 'Performance', rayons: true } },
-  haute: { ombre: 4096, ratio: 2, herbe: 1.2, fin: 90, gens: 11, miroir: 0.75, cinema: { ms: 4, ao: 'Medium', rayons: true } },
+  basse: { ombre: 1024, ratio: 1, herbe: 0.4, fin: 30, gens: 6, plage: 1, miroir: 0.35 },
+  moyenne: { ombre: 2048, ratio: 1.25, herbe: 0.8, fin: 55, gens: 11, plage: 2, miroir: 0.5, cinema: { ms: 4, ao: 'Performance', rayons: true } },
+  haute: { ombre: 4096, ratio: 2, herbe: 1.2, fin: 90, gens: 11, plage: 3, miroir: 0.75, cinema: { ms: 4, ao: 'Medium', rayons: true } },
 };
 
+const VACANCIERS = /^(bronze|assis|nageur|debout)/; // absents la nuit et sous la pluie
 const jour = { value: 1 }, miroir = { value: null }, miroirM = { value: new THREE.Matrix4() };
 const temps = { value: 0 }, nuit = { value: 0 }, mouille = { value: 0 };
 
@@ -90,6 +96,8 @@ export class Monde {
     this.scene.add(this.soleil, this.soleil.target);
     this.rendu = new Rendu(r, this.scene, this.camera);
     this.foule = new Foule(this.scene);
+    this.plage = new Plage(this.scene);
+    this.onEclair = () => {};
     this.regard = { x: 0, y: 0 };
     this.chantier = [];
     this.blocs = new Map();
@@ -119,7 +127,10 @@ export class Monde {
     this.creerTouffe(touffe);
     progres(0.6); await pause();
     await this.creerModeles(async (p) => { progres(0.6 + 0.2 * p); await pause(); });
-    await this.foule.charger(async (p) => { progres(0.8 + 0.2 * p); await pause(); });
+    await this.foule.charger(this.mat, async (p) => { progres(0.8 + 0.12 * p); await pause(); });
+    const vivants = await this.plage.charger(this.foule, this.mat, async (p) => { progres(0.92 + 0.08 * p); await pause(); });
+    for (const [nom, [portee, max, [objet, corps]]] of Object.entries(vivants)) this.ajouterModele(nom, portee, max, true, [...Object.entries(objet).map(([m, g]) => [this.mat[m], g]), ...corps]);
+    this.lampes = [0, 1, 2].map(() => { const l = new THREE.PointLight(0xffb468, 0, 20, 1.9); l.visible = false; this.scene.add(l); return l; });
   }
 
   creerMateriaux(terre) {
@@ -147,15 +158,17 @@ export class Monde {
     const crepi = this.crepi, facade = this.mat.facade = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, normalMap: crepi, normalScale: new THREE.Vector2(0.35, 0.35) });
     facade.onBeforeCompile = (s) => {
       s.uniforms.uNuit = nuit; s.uniforms.uTache = { value: terre };
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vObj;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvObj = position;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vObj; uniform float uNuit; uniform sampler2D uTache;')
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aV; varying vec4 vNeon; varying vec3 vObj;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvObj = position; vNeon = aV;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vNeon; varying vec3 vObj; uniform float uNuit; uniform sampler2D uTache;')
         .replace('#include <color_fragment>', `#include <color_fragment>
           vec2 pm = vec2(vObj.x + vObj.z, vObj.y);
           float grain = texture2D(uTache, pm * .33).r, coulure = texture2D(uTache, pm * vec2(.31, .028)).r, large = texture2D(uTache, pm * .021).r;
           diffuseColor.rgb *= (.86 + .5 * grain + .5 * large) * (1. - .2 * smoothstep(.17, .33, coulure)) * mix(.8, 1., smoothstep(0., .9, vObj.y));`)
         .replace('#include <emissivemap_fragment>', `
           // Le soir, les façades sont éclairées par le bas.
-          totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .56, .3) * uNuit * uNuit * .28 * exp(-max(vObj.y - 3.5, 0.) * .3) * smoothstep(-2., .5, vObj.z);`);
+          totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .56, .3) * uNuit * uNuit * .28 * exp(-max(vObj.y - 3.5, 0.) * .3) * smoothstep(-2., .5, vObj.z);
+          // Lueur des néons sur le mur : sous la corniche et autour de l'enseigne.
+          totalEmissiveRadiance += (diffuseColor.rgb + .06) * vNeon.rgb * uNuit * uNuit * smoothstep(-3., .3, vObj.z) * (1.5 * exp(-abs(vObj.y - vNeon.w) * .75) + .8 * exp(-abs(vObj.y - 4.6) * .55));`);
     };
     // Vitres : une pièce est calculée derrière chaque fenêtre, avec rideaux, meubles et lampe.
     const vitrage = this.mat.vitrage = new THREE.MeshPhysicalMaterial({ color: 0x000000, roughness: 0.04, metalness: 0, ior: 1.9 });
@@ -186,7 +199,7 @@ export class Monde {
               if (k.y < .27 + .06 * step(.5, hx(g, 11.)) && abs(k.x - .5) < .36) c = vec3(.16 + .4 * hx(g, 12.), .2 + .2 * hx(g, 13.), .22 + .3 * hx(g, 14.));
             } else c *= .8;
             float allume = step(.01, vV.w) * uNuit * vV.w, lampe = 1. / (.35 + dot(q - dim * vec3(.5, .88, .5), q - dim * vec3(.5, .88, .5)) * .45);
-            vec3 lum = vec3(1., .66, .36) * allume * lampe * 1.25 + uJour * vec3(.5, .55, .62) * exp(-q.z * .55) + .012;
+            vec3 lum = vec3(1., .66, .36) * allume * lampe * 2.1 + uJour * vec3(.5, .55, .62) * exp(-q.z * .55) + .012;
             c *= lum;
             // Rideaux ou store, juste derrière la vitre.
             vec2 w = (p.xy + rd.xy / rd.z * .16 - vec2(.45, .75)) / vV.xy; float ouv = hx(g, 15.);
@@ -241,7 +254,11 @@ export class Monde {
         .replace('#include <emissivemap_fragment>', `
           // Halo des lampadaires (un tous les 24 m), sans le coût de vraies lumières.
           vec2 lp = vec2(d + 4.2, mod(vPas + 12., 24.) - 12.);
-          totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .66, .34) * uNuit * uNuit * 1.5 / (1. + dot(lp, lp) * .16);`)
+          totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .66, .34) * uNuit * uNuit * 1.1 / (1. + dot(lp, lp) * .16);
+          // Les néons colorent la terrasse et la pelouse, une teinte par immeuble.
+          float lot = vPas / 27., l0 = floor(lot), lf = smoothstep(.75, 1., fract(lot));
+          #define TEINTE(n) (.5 + .5 * cos(6.283 * (vec3(0., .36, .62) + fract(sin((n) * 12.9898) * 4375.85))))
+          totalEmissiveRadiance += (diffuseColor.rgb + .012) * mix(TEINTE(l0), TEINTE(mod(l0 + 1., 80.)), lf) * uNuit * uNuit * 1.3 * smoothstep(1., -13., d) * smoothstep(-24., -16., d);`)
         .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness;
           roughnessFactor = mix(roughnessFactor, .28, max(gHumide * gSable * .9, uMouille * gPave * .55));`)
         .replace('#include <normal_fragment_maps>', `
@@ -320,30 +337,54 @@ export class Monde {
     this.ciel = new Sky();
     this.ciel.scale.setScalar(10000);
     this.ciel.frustumCulled = false;
-    this.scene.add(this.ciel);
+    this.voute = new Voute();
+    this.scene.add(this.ciel, this.voute);
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
   }
 
   creerPluie() {
-    const N = 2600, p = new Float32Array(N * 6), g = new THREE.BufferGeometry();
+    const N = 5200, p = new Float32Array(N * 6), g = new THREE.BufferGeometry();
     for (let i = 0; i < N; i++) {
       const x = Math.random() * 24, y = Math.random() * 14, z = Math.random() * 24;
       p.set([x, y, z, x, y, z], i * 6);
     }
     g.setAttribute('position', new THREE.BufferAttribute(p, 3));
     g.setAttribute('bout', new THREE.BufferAttribute(new Float32Array(N * 2).map((_, i) => i % 2), 1));
-    this.pluieU = { uT: temps, uCam: { value: new THREE.Vector3() } };
+    this.pluieU = { uT: temps, uCam: { value: new THREE.Vector3() }, uLum: { value: 1 } };
     this.pluie = new THREE.LineSegments(g, new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, uniforms: this.pluieU,
-      vertexShader: `attribute float bout; uniform float uT; uniform vec3 uCam; varying float a;
+      vertexShader: `attribute float bout; uniform float uT, uLum; uniform vec3 uCam; varying float a;
         void main(){ vec3 b = vec3(24., 14., 24.);
-          vec3 p = mod(position - vec3(0., uT * 11., 0.) - uCam, b) - b * .5;
-          p.y += bout * .38; a = .3 * (1. - bout) * smoothstep(12., 4., length(p));
+          float vite = 9. + 3. * fract(position.x * 7.3); // vent de mer : la pluie tombe en biais
+          vec3 p = mod(position + vec3(-uT * 2.2, -uT * vite, uT * .6) - uCam, b) - b * .5;
+          p += bout * vec3(.09, .42, -.02); a = .34 * (1. - bout) * smoothstep(12., 3., length(p)) * uLum;
           gl_Position = projectionMatrix * viewMatrix * vec4(p + cameraPosition, 1.); }`,
       fragmentShader: 'varying float a; void main(){ gl_FragColor = vec4(.8, .86, .92, a); }',
     }));
     this.pluie.frustumCulled = false;
     this.scene.add(this.pluie);
+
+    // Impacts au sol : un anneau qui s'élargit et une petite couronne d'éclaboussures.
+    const n = 1700, g2 = new THREE.InstancedBufferGeometry(), pos = [], q = [];
+    for (const [plat, k] of [[1, 0], [0, 4]]) { for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { pos.push(x, y, plat); } q.push(k, k + 1, k + 2, k, k + 2, k + 3); }
+    g2.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g2.setIndex(q); g2.instanceCount = n;
+    this.impacts = new THREE.Mesh(g2, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: this.impactsU = { uT: temps, uU: { value: 0 }, uLum: this.pluieU.uLum },
+      vertexShader: `uniform float uT, uU; varying vec3 q; varying float vie, a; ${CHEMIN_GLSL}
+        float h(float x){ return fract(sin(x * 91.17) * 43758.5453); }
+        void main(){ float id = float(gl_InstanceID), t = uT * 2.4 + h(id), n = floor(t); vie = fract(t); q = position;
+          float l = 15., du = mod(h(id + n * 1.7) * l - uU, l) - 1., u = uU + du, d = mix(-3.55, 3.6, h(id * 1.3 + n * 2.1));
+          vec3 c = vec3(chemin(u) + d, ${NIVEAU.toFixed(2)} + .012, -u); float r = mix(.006, .046, sqrt(vie));
+          a = (1. - vie) * smoothstep(15., 6., du);
+          if (position.z > .5) c += vec3(position.x * r, 0., position.y * r);
+          else { vec3 droite = normalize(cross(vec3(0., 1., 0.), c - cameraPosition)); c += droite * position.x * .013 + vec3(0., (position.y + 1.) * .016 * sin(min(vie * 2.2, 1.) * 3.14), 0.); }
+          gl_Position = projectionMatrix * viewMatrix * vec4(c, 1.); }`,
+      fragmentShader: `uniform float uLum; varying vec3 q; varying float vie, a;
+        void main(){ float r = length(q.xy), k = q.z > .5 ? smoothstep(.72, .9, r) * smoothstep(1., .92, r) : smoothstep(.55, .1, abs(abs(q.x) - .5 * (q.y + 1.) * .6)) * step(vie, .45) * smoothstep(1., .2, q.y);
+          gl_FragColor = vec4(vec3(.84, .9, .95) * uLum, k * a * (q.z > .5 ? .34 : .5)); }`,
+    }));
+    this.impacts.frustumCulled = false;
+    this.scene.add(this.impacts);
   }
 
   creerMouettes() {
@@ -396,15 +437,18 @@ export class Monde {
     const noms = Object.keys(liste);
     for (const [i, nom] of noms.entries()) {
       const [portee, max, ombre, creer] = liste[nom];
-      const pieces = Object.entries(creer()).map(([mat, g]) => {
-        const im = new THREE.InstancedMesh(g, this.mat[mat], max);
-        im.count = 0; im.frustumCulled = false; im.castShadow = ombre; im.receiveShadow = true;
-        this.scene.add(im);
-        return im;
-      });
-      this.modeles[nom] = { portee, max, pieces };
+      this.ajouterModele(nom, portee, max, ombre, Object.entries(creer()).map(([m, g]) => [this.mat[m], g]));
       if (i % 4 === 0) await progres((i + 1) / noms.length);
     }
+  }
+
+  ajouterModele(nom, portee, max, ombre, pieces) {
+    this.modeles[nom] = { portee, max, pieces: pieces.map(([mat, g]) => {
+      const im = new THREE.InstancedMesh(g, mat, max);
+      im.count = 0; im.frustumCulled = false; im.castShadow = ombre; im.receiveShadow = true;
+      this.scene.add(im);
+      return im;
+    }) };
   }
 
   // ————— Réglages —————
@@ -420,6 +464,7 @@ export class Monde {
     this.tuiles.clear();
     this.dernierPeuplement = -1e9;
     this.foule.nombre = this.qualite.gens;
+    this.plage.nombre = this.qualite.plage;
     this.renderer.toneMapping = this.qualite.cinema ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
     if (this.qualite.cinema) this.rendu.regler(this.qualite.cinema);
     this.redimensionner();
@@ -445,26 +490,34 @@ export class Monde {
     c.sunPosition.value.copy(this.dirSoleil);
     c.cloudCoverage.value = m.nuages;
     c.cloudDensity.value = m.pluie ? 0.8 : 0.45;
+    this.heure = heure; this.meteo = meteo;
+    this.voute.visible = !!h.voute; this.ciel.visible = !h.voute;
+    if (h.voute) this.voute.regler(h.voute, this.dirSoleil, m.nuages);
     const brume = this.scene.fog.color.set(h.brume);
-    if (meteo !== 'clair') brume.lerp(new THREE.Color(m.pluie ? 0x8d989f : 0xc6ccd0), 0.6);
+    if (meteo !== 'clair') brume.lerp(new THREE.Color(m.pluie ? 0x8d989f : 0xc6ccd0).multiplyScalar(heure === 'nuit' ? 0.12 : heure === 'soir' ? 0.6 : 1), 0.6);
     this.scene.fog.density = m.densite;
     this.soleil.color.set(h.soleil);
     this.soleil.intensity = h.force * m.soleil;
     this.renderer.toneMappingExposure = h.expo;
-    this.pluie.visible = !!m.pluie;
+    this.pluie.visible = this.impacts.visible = !!m.pluie;
+    this.pluieU.uLum.value = h.nuit > 0.5 ? 0.35 : 1;
+    this.expo = h.expo; this.prochainEclair = 6 + 8 * Math.random();
     mouille.value = m.flaques ?? 0;
     nuit.value = Math.max(h.nuit, m.pluie * 0.4);
-    jour.value = h.nuit === 1 ? 0.12 : 0.5 * (m.pluie ? 0.5 : 1);
-    this.rendu.soleil(this.dirSoleil, this.soleil.color, h.air * m.soleil, h.nuit === 1 || meteo !== 'clair' && meteo !== 'apres' ? 0 : h.rayons);
+    jour.value = h.nuit > 0.5 ? (h.nuit === 1 ? 0.02 : 0.16) : 0.5 * (m.pluie ? 0.5 : 1);
+    this.rendu.soleil(this.dirSoleil, this.soleil.color, h.air * m.soleil, meteo !== 'clair' && meteo !== 'apres' ? 0 : h.rayons);
     for (const b of this.blocs.values()) b.groupe.traverse((o) => { if (o.userData.enseigne) o.material.color.setScalar(0.8 + 2.4 * nuit.value); });
 
+    for (const l of this.lampes) l.visible = h.nuit > 0.5;
+    this.dernierPeuplement = -1e9;
     this.generer(Infinity);
     this.eclairer(h.ambiance * (m.pluie ? 0.75 : 1));
   }
 
   /** Photographie la scène à 360° : vitres, eau, vélos et peau reflètent vraiment le décor et le ciel. */
   eclairer(intensite) {
-    const s = this.scene, c = this.ciel.material.uniforms, r = this.renderer, cube = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    this.ambiance = intensite;
+    const s = this.scene, ciel = this.voute.visible ? this.voute : this.ciel, c = ciel.material.uniforms, r = this.renderer, cube = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
     const placer = (e, k) => {
       const ancien = this.env;
       this.env = e; s.environment = e.texture; s.environmentIntensity = intensite;
@@ -475,13 +528,13 @@ export class Monde {
     c.showSunDisc.value = 0; // le disque solaire est déjà représenté par la lumière directe
     this.placerCamera(0);
     const vue = new THREE.Scene();
-    vue.add(this.ciel);
+    vue.add(ciel);
     placer(this.pmrem.fromScene(vue, 0, 1, 12000), 0.6);
-    s.add(this.ciel);
-    const oeil = new THREE.CubeCamera(1, 12000, cube), caches = [this.pluie, ...this.foule.gens.map((p) => p.groupe)], etat = caches.map((o) => o.visible), ton = r.toneMapping, flaques = mouille.value;
+    s.add(ciel);
+    const oeil = new THREE.CubeCamera(1, 12000, cube), caches = [this.pluie, this.impacts, ...this.vivants()], etat = caches.map((o) => o.visible), ton = r.toneMapping, flaques = mouille.value;
     caches.forEach((o) => { o.visible = false; });
     r.toneMapping = THREE.NoToneMapping; mouille.value = 0;
-    oeil.position.set(chemin(this.u + 20) - 6, NIVEAU + 5, -this.u - 20);
+    oeil.position.set(chemin(this.u + 20) + (nuit.value > 0.5 ? 9 : -6), NIVEAU + 5, -this.u - 20);
     s.add(oeil); oeil.update(r, s); s.remove(oeil);
     mouille.value = flaques; r.toneMapping = ton;
     caches.forEach((o, i) => { o.visible = etat[i]; });
@@ -489,6 +542,8 @@ export class Monde {
     cube.dispose();
     c.showSunDisc.value = 1;
   }
+
+  vivants() { return [...this.foule.gens, ...this.foule.rivage].map((p) => p.groupe).concat(this.plage.groupes.map((a) => a.g), this.plage.bateau, this.plage.paddle); }
 
   // ————— Génération au fil de la course —————
 
@@ -507,7 +562,7 @@ export class Monde {
         pos.push(x, hauteur(x, u), -(u - u0));
         nor.push(plat ? 0 : nx / l, plat ? 1 : 1 / l, plat ? 0 : nz / l);
         uv.push(d / 20, (u - u0) / 20);
-        sol.push(d, u - u0, u0 % 24);
+        sol.push(d, u - u0, ((u0 % 2160) + 2160) % 2160);
       }
     }
     for (let j = 0; j < L; j++) for (let i = 0; i < W - 1; i++) {
@@ -577,12 +632,17 @@ export class Monde {
     tous(4, (i, u) => { if (((i % 8) + 8) % 8 < 6) ajouter('haie', -12.9, u); });
     tous(2.6, (i, u) => { if (bruit(u / 13, 4) + 0.5 * hash(i, 26) > 0.42) ajouter('raisinier', 5.6 + 1.8 * hash(i, 27), u, { r: hash(i, 28) * 6.28, s: 0.35 + 0.4 * hash(i, 29) }); });
     tous(24, (i, u) => { ajouter('lampe', -4.2, u); if (i % 2) ajouter('banc', -4.6, u + 9, { r: versMer }); if (i % 4 === 0) ajouter('corbeille', -4.4, u + 11); });
-    tous(190, (i, u) => ajouter(`sauv${((i % 3) + 3) % 3}`, 23, u + 25, { r: versMer }));
+    // Clairières pour les jeux et la danse (voir plage.js).
+    const libre = (u, marge = 7) => { const c = centreScene(Math.round((u - 20) / PAS_SCENE)); return Math.abs(u - c.u) > marge; };
+    tous(174, (i, u) => ajouter(`sauv${((i % 3) + 3) % 3}`, 23, u + 49, { r: versMer }));
     tous(5.2, (i, u) => {
+      if (!libre(u)) return;
+      for (let q = 0; q < 3; q++) if (hash(i, 90 + q) < 0.3) ajouter(['bronze0', 'bronze1', 'assis0', 'assis1'][Math.floor(hash(i, 93 + q) * 4)], [11.6, 16.6, 21.7][q] + 0.7 * hash(i, 96 + q), u + 2.6 + hash(i, 99 + q), { r: versMer + 0.7 * (hash(i, 102 + q) - 0.5) });
       if (bruit(u / 38, 8) < 0.05) return;
       const t = ((Math.floor(u / 90) % 3) + 3) % 3;
       for (let q = 0; q < 3; q++) if (hash(i, 60 + q) < 0.62) ajouter(`para${t}`, 14 + q * 5 + hash(i, 64), u + hash(i, 66 + q), { r: versMer + 0.3 * (hash(i, 70 + q) - 0.5) });
     });
+    tous(15, (i, u) => { if (hash(i, 110) < 0.6) ajouter('nageur', 40 + 8 * hash(i, 111), u + 9 * hash(i, 112), { r: hash(i, 113) * 6.28, y: 0.12 }); if (hash(i, 114) < 0.35 && libre(u)) { ajouter('debout', 28.5, u, { r: 0.3 }); } });
     if (hash(k, 80) < 0.3) ajouter('voilier', 260 + 900 * hash(k, 81), u0, { r: hash(k, 82) * 6.28, y: -0.4, s: 0.8 + 0.6 * hash(k, 83) });
     return out;
   }
@@ -649,10 +709,11 @@ export class Monde {
   /** Affiche les objets à portée ; les palmiers passent à une version allégée au loin. */
   peupler() {
     this.dernierPeuplement = this.u;
-    const cx = chemin(this.u), cz = -this.u, n = {};
+    const cx = chemin(this.u), cz = -this.u, n = {}, desert = this.pluie.visible || this.heure === 'nuit';
     for (const k of [...this.blocs.keys()].sort((a, b) => a - b)) for (const o of this.blocs.get(k).objets) {
       const dist = Math.hypot(o.x - cx, o.z - cz);
       let nom = o.nom;
+      if (desert && VACANCIERS.test(nom)) continue;
       if (nom.startsWith('palm') && dist > this.qualite.fin) nom = nom.replace('palm', 'palmLoin');
       const e = this.modeles[nom], i = n[nom] ?? 0;
       if ((e.portee && dist > e.portee) || i >= e.max) continue;
@@ -673,10 +734,28 @@ export class Monde {
     const avant = Math.floor(this.foulee);
     this.foulee += pas * dt;
     const amp = this.confort ? 0 : Math.min(1, v) * (v < 2 ? 0.018 : 0.034);
-    this.foule.avancer(dt, this.u, v);
+    const pluie = this.pluie.visible;
+    this.foule.avancer(dt, this.u, v, pluie);
+    this.plage.avancer(dt, this.u, { nuit: nuit.value, desert: pluie });
+    if (pluie) this.orage(dt);
     this.placerCamera(amp);
     this.dessiner(dt);
     return Math.floor(this.foulee) !== avant;
+  }
+
+  /** Éclairs doux et espacés ; le tonnerre suit avec un retard, selon la distance. Aucun flash en mode « caméra stable ». */
+  orage(dt) {
+    this.prochainEclair -= dt;
+    if (this.prochainEclair < 0) {
+      this.prochainEclair = 14 + 22 * Math.random();
+      this.eclairT = 0;
+      this.onEclair(0.8 + 3.5 * Math.random());
+    }
+    this.eclairT = (this.eclairT ?? 9) + dt;
+    const f = this.confort ? 0 : Math.max(0, 1 - this.eclairT / 0.7) * Math.min(1, this.eclairT / 0.06);
+    this.voute.u.uEclair.value = f;
+    this.scene.environmentIntensity = this.ambiance * (1 + 1.3 * f);
+    this.renderer.toneMappingExposure = this.expo * (1 + 0.35 * f);
   }
 
   /** Place l'œil du coureur et tout ce qui le suit (soleil, ciel, mer, mouettes). */
@@ -691,9 +770,20 @@ export class Monde {
     const cible = this.soleil.target.position.set(Math.round(chemin(u + 34)), 3, -Math.round(u + 34));
     this.soleil.position.copy(cible).addScaledVector(this.dirSoleil, 200);
     this.ciel.position.set(cam.position.x, 0, cam.position.z);
+    this.voute.position.copy(cam.position);
+    this.voute.u.uT.value = t;
     this.mer.position.set(cam.position.x, 0.12 + 0.03 * Math.sin(t * 0.5), cam.position.z);
     this.merU.value.set(cam.position.x, cam.position.z);
+    this.impactsU.uU.value = u;
     this.pluieU.uCam.value.set(cam.position.x % 24, 0, cam.position.z % 24);
+    // De vraies lumières sur les trois lampadaires les plus proches ; la troisième sert au feu de camp s'il y en a un.
+    const foyer = this.plage.foyer;
+    this.lampes.forEach((l, i) => {
+      const ul = (Math.ceil((u - 6) / 24) + i) * 24, e = ul - u;
+      if (i === 2 && foyer) { l.position.copy(foyer.position).y += 1.1; l.color.set(0xff8038); l.intensity = 26 * (1 + 0.16 * Math.sin(t * 11) + 0.1 * Math.sin(t * 17.3)); return; }
+      l.position.set(chemin(ul) - 4.2, NIVEAU + 5, -ul); l.color.set(0xffb468);
+      l.intensity = 24 * nuit.value * Math.min(1, (e + 6) / 6) * (i === 2 ? Math.max(0, 1 - (e - 42) / 24) : 1);
+    });
     this.ciel.material.uniforms.time.value = t;
     const m = new THREE.Matrix4();
     for (let i = 0; i < this.mouettes.count; i++) {
@@ -724,7 +814,7 @@ export class Monde {
     c.multiplyScalar(2 / c.dot(q));
     P[2] = c.x; P[6] = c.y; P[10] = c.z + 1; P[14] = c.w;
     m.projectionMatrixInverse.copy(m.projectionMatrix).invert();
-    const caches = [this.mer, this.pluie, ...[...this.tuiles.values()], ...[...this.blocs.values()].map((b) => b.sol)], etat = caches.map((o) => o.visible), r = this.renderer, ton = r.toneMapping;
+    const caches = [this.mer, this.pluie, this.impacts, this.plage.bateau, this.plage.paddle, ...this.plage.groupes.map((a) => a.g), ...this.foule.rivage.map((p) => p.groupe), ...[...this.tuiles.values()], ...[...this.blocs.values()].map((b) => b.sol)], etat = caches.map((o) => o.visible), r = this.renderer, ton = r.toneMapping;
     caches.forEach((o) => { o.visible = false; });
     r.toneMapping = THREE.NoToneMapping; r.shadowMap.autoUpdate = false;
     r.setRenderTarget(this.cibleMiroir); r.clear(); r.render(this.scene, m); r.setRenderTarget(null);

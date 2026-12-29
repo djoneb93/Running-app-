@@ -2,7 +2,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { chemin, cheminPente, NIVEAU } from './relief.js';
+import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import * as M from './modeles.js';
+import { chemin, cheminPente, hauteur, NIVEAU } from './relief.js';
 import allures from '../assets/gens/allures.glb';
 import f01 from '../assets/gens/female_adult_01.glb';
 import f03 from '../assets/gens/female_adult_03.glb';
@@ -22,6 +24,7 @@ const VITESSES = { f_run_neutral_01: 2.765, f_run_slow_01: 2.269, f_walk_neutral
 const ROLES = {
   marche: { v: [1.05, 1.4], aller: 2.95, retour: -2.85, clips: ['walk_neutral_01', 'walk_stroll_01'] },
   course: { v: [2.4, 3.1], aller: 2.1, retour: -1.95, clips: ['run_neutral_01', 'run_slow_01'] },
+  rivage: { v: [0.8, 1.25], aller: 33, retour: 31.2, clips: ['walk_neutral_01', 'walk_stroll_01'] },
   velo: { v: [4.2, 6], aller: -0.05, retour: -1.05 },
 };
 const PORTEE = 130;
@@ -38,7 +41,7 @@ function viser(os, enfant, dir) {
   os.updateMatrixWorld(true);
 }
 /** Cinématique inverse à deux os : hanche-genou-cheville ou épaule-coude-poignet. */
-function plier(a, b, c, cible, pole) {
+export function plier(a, b, c, cible, pole) {
   const A = a.getWorldPosition(V()), l1 = A.distanceTo(b.getWorldPosition(t3)), l2 = b.getWorldPosition(t3).distanceTo(c.getWorldPosition(t4));
   const D = cible.clone().sub(A), d = Math.min(D.length(), (l1 + l2) * 0.998);
   D.normalize();
@@ -77,10 +80,10 @@ function velo(couleur) {
 }
 
 class Personne {
-  constructor(gltf, clips, femme, role, couleur) {
+  constructor(source, clips, femme, role, couleur) {
     this.role = role;
     this.groupe = new THREE.Group();
-    this.corps = gltf.scene;
+    this.corps = source;
     this.corps.scale.setScalar(0.01);
     this.groupe.add(this.corps);
     this.os = {};
@@ -112,10 +115,20 @@ class Personne {
 
   animer(dt) {
     this.u += (this.sens * this.v * dt) / Math.hypot(1, cheminPente(this.u));
-    this.groupe.position.set(chemin(this.u) + this.d, NIVEAU, -this.u);
+    const x = chemin(this.u) + this.d;
+    this.groupe.position.set(x, this.d > 5 ? hauteur(x, this.u) : NIVEAU, -this.u);
     // Le modèle regarde vers +z ; aller = -z.
     this.groupe.rotation.y = (this.sens > 0 ? Math.PI : 0) - Math.atan(cheminPente(this.u));
-    if (this.action) { this.action.timeScale = this.v / this.action.vNat; this.mixer.update(dt); } else this.pedaler(dt);
+    if (this.action) { this.action.timeScale = this.v / this.action.vNat; this.mixer.update(dt); if (this.parapluie?.visible) this.abriter(); } else this.pedaler(dt);
+  }
+
+  /** Tient le parapluie au-dessus de la tête, la main droite sur le manche. */
+  abriter() {
+    const g = this.groupe, o = this.os, p = this.parapluie;
+    g.updateMatrixWorld(true);
+    const h = g.worldToLocal(o.Head.getWorldPosition(V()));
+    p.position.set(h.x - 0.17, h.y - 0.3, h.z + 0.2);
+    plier(o.R_UpperArm, o.R_Forearm, o.R_Hand, g.localToWorld(p.position.clone()), V().set(-0.7, -1, 0).transformDirection(g.matrixWorld));
   }
 
   pedaler(dt) {
@@ -151,24 +164,42 @@ class Personne {
 export class Foule {
   constructor(scene) { this.scene = scene; this.gens = []; this.nombre = 11; }
 
-  async charger(progres) {
+  async charger(mat, progres) {
     const l = new GLTFLoader(), clips = Object.fromEntries((await l.loadAsync(allures)).animations.map((a) => [a.name, a]));
     const casting = [[sf2, 1, 'course'], [m01, 0, 'marche'], [f08, 1, 'velo'], [f17, 1, 'marche'], [m16, 0, 'velo'], [sm4, 0, 'course'], [m09, 0, 'marche'], [f01, 1, 'marche'], [f12, 1, 'velo'], [m12, 0, 'marche'], [f03, 1, 'marche']];
     const couleurs = [0x1f8f8a, 0xe06a4e, 0xf0c24a];
+    const sources = this.sources = {}, noms = new Map([[sf2, 'sf2'], [f08, 'f08'], [sm4, 'sm4'], [m01, 'm01'], [f17, 'f17']]);
+    const pluies = [0x23262e, 0xb8323c, 0x2c5f9e, 0xd9a520, 0x2f7f6b];
     for (const [i, [url, femme, role]] of casting.entries()) {
-      const p = new Personne(await l.loadAsync(url), clips, femme, role, couleurs[this.gens.filter((x) => x.role === 'velo').length]);
+      const source = (await l.loadAsync(url)).scene;
+      if (noms.has(url)) { sources[noms.get(url)] = clone(source); sources[noms.get(url)].scale.setScalar(0.01); }
+      const p = new Personne(source, clips, femme, role, couleurs[this.gens.filter((x) => x.role === 'velo').length]);
+      if (role === 'marche') {
+        p.parapluie = new THREE.Group();
+        for (const [k, geo] of Object.entries(M.parapluie(pluies[this.gens.length % 5]))) { const m = new THREE.Mesh(geo, mat[k]); m.castShadow = true; p.parapluie.add(m); }
+        p.parapluie.visible = false; p.groupe.add(p.parapluie);
+      }
       this.scene.add(p.groupe);
       this.gens.push(p);
       await progres((i + 1) / casting.length);
     }
+    // Promeneurs les pieds dans l'eau.
+    this.rivage = [['f17', 1], ['m01', 0], ['sf2', 1]].map(([n, f]) => { const p = new Personne(clone(sources[n]), clips, f, 'rivage'); this.scene.add(p.groupe); return p; });
     this.disperser(0);
   }
 
   disperser(u) {
     this.gens.forEach((p, i) => p.placer(u + 9 + ((i * 47) % 113), i % 3 === 0 ? 1 : -1));
+    this.rivage.forEach((p, i) => p.placer(u + 25 + i * 38, i % 2 ? 1 : -1));
   }
 
-  avancer(dt, u, v) {
+  avancer(dt, u, v, pluie) {
+    for (const p of this.gens) if (p.parapluie) p.parapluie.visible = pluie;
+    for (const p of this.rivage) {
+      p.groupe.visible = !pluie;
+      if (p.u < u - 9 || p.u > u + PORTEE + 25) p.placer(u + PORTEE - 20 * Math.random(), Math.random() < 0.5 ? 1 : -1);
+      if (!pluie) p.animer(dt);
+    }
     this.gens.forEach((p, i) => {
       p.groupe.visible = i < this.nombre;
       if (!p.groupe.visible) return;

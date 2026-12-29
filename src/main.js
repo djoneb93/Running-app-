@@ -17,7 +17,7 @@ const QUALITES = { basse: { nom: 'Légère' }, moyenne: { nom: 'Équilibrée' },
 function appliquer(cle) {
   if (cle === 'heure' || cle === 'meteo') monde.reglerCiel(reglages.heure, reglages.meteo);
   if (cle === 'qualite') monde.reglerQualite(reglages.qualite);
-  son.ambiance(reglages.meteo);
+  son.ambiance(reglages.meteo, reglages.heure);
 }
 for (const [cle, options] of Object.entries({ heure: HEURES, meteo: METEOS, qualite: QUALITES })) {
   if (!options[reglages[cle]]) reglages[cle] = Object.keys(options)[0];
@@ -45,6 +45,8 @@ for (const [id, cle, effet] of [
   $(id).onchange = (e) => { reglages[cle] = e.target.checked; sauver(); effet(reglages[cle]); };
   effet(reglages[cle]);
 }
+
+monde.onEclair = (retard) => { if (etat.enCours) son.tonnerre(retard); };
 
 // ————— Tapis —————
 const message = (t) => { $('message').textContent = t; $('message').hidden = !t; };

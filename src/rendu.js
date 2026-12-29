@@ -30,7 +30,7 @@ class Etalonnage extends Effect {
         x = mix(x, x * x * (3. - 2. * x), .28);
         x += mix(vec3(-.006, .002, .014), vec3(.014, .005, -.012), smoothstep(.1, .8, l));
         vec2 q = uv - .5; x *= 1. - dot(q, q) * .42;
-        x += (fract(sin(dot(uv * resolution + fract(time) * 61., vec2(12.9898, 78.233))) * 43758.5453) - .5) * .014;
+        x += (fract(sin(dot(uv * resolution + fract(time) * 61., vec2(12.9898, 78.233))) * 43758.5453) - .5) * .014 * smoothstep(-.05, .35, l);
         o = vec4(clamp(x, 0., 1.), c.a);
       }`, { blendFunction: BlendFunction.SRC });
   }

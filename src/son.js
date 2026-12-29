@@ -1,4 +1,4 @@
-// Ambiance sonore entièrement synthétisée : vent, vagues, pluie, oiseaux, pas.
+// Ambiance sonore entièrement synthétisée : vent, vagues, pluie, mouettes, pas.
 export class Son {
   demarrer() {
     if (this.ctx) return this.ctx.resume();
@@ -12,8 +12,8 @@ export class Son {
     this.vent = this.nappe('lowpass', 380, 0.09, 0.11);
     this.vagues = this.nappe('lowpass', 620, 0, 0.13);
     this.pluie = this.nappe('highpass', 2200, 0, 0.3);
-    this.oiseau();
-    this.ambiance(this.lieu, this.meteo);
+    this.mouette();
+    this.ambiance(this.meteo);
   }
 
   nappe(type, freq, volume, vitesse) {
@@ -29,12 +29,12 @@ export class Son {
     return g.gain;
   }
 
-  ambiance(lieu, meteo) {
-    this.lieu = lieu; this.meteo = meteo;
+  ambiance(meteo) {
+    this.meteo = meteo;
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    this.vagues.setTargetAtTime(lieu === 'mer' ? 0.34 : 0, t, 0.8);
-    this.vent.setTargetAtTime(lieu === 'montagne' ? 0.17 : 0.08, t, 0.8);
+    this.vagues.setTargetAtTime(0.34, t, 0.8);
+    this.vent.setTargetAtTime(0.08, t, 0.8);
     this.pluie.setTargetAtTime(meteo === 'pluie' ? 0.09 : 0, t, 0.8);
   }
 
@@ -55,21 +55,23 @@ export class Son {
     s.start(t, Math.random() * 3, 0.2);
   }
 
-  oiseau() {
-    setTimeout(() => this.oiseau(), 2500 + Math.random() * 7000);
+  mouette() {
+    setTimeout(() => this.mouette(), 6000 + Math.random() * 14000);
     if (this.meteo === 'pluie' || this.ctx.state !== 'running') return;
-    const c = this.ctx, pan = c.createStereoPanner(), base = 2300 + Math.random() * 2000, n = 2 + Math.floor(Math.random() * 5);
+    const c = this.ctx, pan = c.createStereoPanner(), base = 1150 + Math.random() * 350, n = 2 + Math.floor(Math.random() * 4);
     pan.pan.value = Math.random() * 1.6 - 0.8;
     pan.connect(this.sortie);
     for (let i = 0; i < n; i++) {
-      const t = c.currentTime + i * (0.13 + Math.random() * 0.05), o = c.createOscillator(), g = c.createGain();
-      o.frequency.setValueAtTime(base * (1 + Math.random() * 0.25), t);
-      o.frequency.exponentialRampToValueAtTime(base * (0.8 + Math.random() * 0.5), t + 0.09);
+      const t = c.currentTime + i * 0.34, o = c.createOscillator(), g = c.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(base * 0.8, t);
+      o.frequency.exponentialRampToValueAtTime(base * 1.25, t + 0.07);
+      o.frequency.exponentialRampToValueAtTime(base * 0.7, t + 0.28);
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.022, t + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.1);
+      g.gain.exponentialRampToValueAtTime(0.012, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
       o.connect(g).connect(pan);
-      o.start(t); o.stop(t + 0.12);
+      o.start(t); o.stop(t + 0.32);
     }
   }
 }

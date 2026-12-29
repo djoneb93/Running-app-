@@ -33,7 +33,7 @@ p { margin: 0; }
 .piste { height: 4px; background: var(--trait); margin-top: 8px; border-radius: 2px; overflow: hidden; }
 #jauge { height: 100%; background: var(--accent); transform: scaleX(0); transform-origin: left; }
 body:not([data-phase=chargement]) #chargement { display: none; }
-body[data-phase=course] #accueil, body:not([data-phase=course]) .course { display: none; }
+body[data-phase=course] #accueil, body:not([data-phase=course]) .course { display: none !important; }
 
 #mesures { position: fixed; left: clamp(16px, 2.6vw, 44px); bottom: clamp(16px, 3.4vh, 40px); display: flex; align-items: flex-end; gap: clamp(18px, 2.8vw, 46px); margin: 0; font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px rgb(0 0 0 / .65), 0 2px 22px rgb(0 0 0 / .55); }
 #mesures div { display: flex; flex-direction: column-reverse; }
@@ -71,9 +71,8 @@ body:not([data-phase=course]) #signal { left: auto; right: 16px; justify-items: 
 
 <main id="accueil">
   <h1>Run App</h1>
-  <p>Le paysage avance à la vitesse de ton tapis.</p>
+  <p>La promenade de Miami Beach, à la vitesse de ton tapis.</p>
   <p id="bilan"></p>
-  <fieldset><legend>Lieu</legend><div class="choix" data-choix="lieu"></div></fieldset>
   <fieldset><legend>Heure</legend><div class="choix" data-choix="heure"></div></fieldset>
   <fieldset><legend>Météo</legend><div class="choix" data-choix="meteo"></div></fieldset>
   <div class="actions">
@@ -81,7 +80,7 @@ body:not([data-phase=course]) #signal { left: auto; right: 16px; justify-items: 
     <button class="b-tapis" type="button">Connecter le tapis</button>
   </div>
   <button class="b-tous lien" type="button" style="align-self:start">Mon tapis n'apparaît pas dans la liste</button>
-  <div id="chargement" role="status">Les arbres poussent…<div class="piste"><div id="jauge"></div></div></div>
+  <div id="chargement" role="status">Préparation de la promenade…<div class="piste"><div id="jauge"></div></div></div>
 </main>
 
 <div class="voile course"></div>
@@ -107,11 +106,10 @@ body:not([data-phase=course]) #signal { left: auto; right: 16px; justify-items: 
   <output><span id="cible">0,0</span> km/h</output>
 </div></div>
 <section id="panneau" hidden aria-label="Réglages">
-  <fieldset><legend>Lieu</legend><div class="choix" data-choix="lieu"></div></fieldset>
   <fieldset><legend>Heure</legend><div class="choix" data-choix="heure"></div></fieldset>
   <fieldset><legend>Météo</legend><div class="choix" data-choix="meteo"></div></fieldset>
   <fieldset><legend>Qualité d'image</legend><div class="choix" data-choix="qualite"></div></fieldset>
-  <label><input id="c-son" type="checkbox"> Sons de la nature et des pas</label>
+  <label><input id="c-son" type="checkbox"> Sons de la mer et des pas</label>
   <label><input id="c-confort" type="checkbox"> Caméra stable, sans balancement</label>
   <div class="actions"><button class="b-tapis" type="button">Connecter le tapis</button></div>
   <button class="b-tous lien" type="button" style="justify-self:start">Mon tapis n'apparaît pas dans la liste</button>

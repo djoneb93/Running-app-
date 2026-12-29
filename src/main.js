@@ -1,12 +1,11 @@
 import { Monde, HEURES, METEOS } from './monde.js';
-import { BIOMES } from './relief.js';
 import { Tapis } from './tapis.js';
 import { Son } from './son.js';
 
 const $ = (id) => document.getElementById(id);
 const VMAX = 22;
 const lire = () => { try { return JSON.parse(localStorage.runapp) || {}; } catch { return {}; } };
-const reglages = { lieu: 'foret', heure: 'matin', meteo: 'clair', qualite: 'moyenne', son: true, confort: false, ...lire() };
+const reglages = { heure: 'matin', meteo: 'clair', qualite: 'moyenne', son: true, confort: false, ...lire() };
 const sauver = () => { try { localStorage.runapp = JSON.stringify(reglages); } catch { /* stockage refusé */ } };
 
 const etat = { enCours: false, source: 'manuel', cible: 0, v: 0, distance: 0, duree: 0, recu: 0, pente: null, fc: null, cadence: 0 };
@@ -16,12 +15,11 @@ const monde = new Monde($('vue'));
 // ————— Choix (lieu, heure, météo, qualité) —————
 const QUALITES = { basse: { nom: 'Légère' }, moyenne: { nom: 'Équilibrée' }, haute: { nom: 'Maximale' } };
 function appliquer(cle) {
-  if (cle === 'lieu') monde.reglerLieu(reglages.lieu);
   if (cle === 'heure' || cle === 'meteo') monde.reglerCiel(reglages.heure, reglages.meteo);
   if (cle === 'qualite') monde.reglerQualite(reglages.qualite);
-  son.ambiance(reglages.lieu, reglages.meteo);
+  son.ambiance(reglages.meteo);
 }
-for (const [cle, options] of Object.entries({ lieu: BIOMES, heure: HEURES, meteo: METEOS, qualite: QUALITES })) {
+for (const [cle, options] of Object.entries({ heure: HEURES, meteo: METEOS, qualite: QUALITES })) {
   if (!options[reglages[cle]]) reglages[cle] = Object.keys(options)[0];
   for (const zone of document.querySelectorAll(`[data-choix=${cle}]`)) {
     for (const [val, o] of Object.entries(options)) {
@@ -196,7 +194,7 @@ function boucle(t) {
 
 try {
   await monde.charger((p) => { $('jauge').style.transform = `scaleX(${p})`; });
-  ['qualite', 'heure', 'lieu'].forEach(appliquer);
+  ['heure', 'qualite'].forEach(appliquer);
   document.body.dataset.phase = 'accueil';
   $('partir').disabled = false;
   requestAnimationFrame(boucle);

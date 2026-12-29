@@ -22,6 +22,9 @@ Ouvrir `dist/run-app.html` dans Chrome ou Edge sur ordinateur. Rien à installer
 | `src/batiments.js` | immeubles générés, tous différents |
 | `src/gens.js` | passants, joggeurs, cyclistes |
 | `src/plage.js` | vie de la plage : baigneurs, volley, danse, feu de camp, bateaux |
+| `src/route.js`, `src/voitures.js` | rue, stationnement et voitures d'époque |
+| `src/evenements.js` | avions, hélicoptère, dauphins, feu d'artifice, défilé, course-poursuite |
+| `src/diagnostic.js` | explique pourquoi une connexion Bluetooth échoue |
 | `src/ciel.js` | ciel du crépuscule et de la nuit |
 | `src/modeles.js` | palmiers, haies, mobilier |
 | `src/textures.js` | pavés, sable, écume |

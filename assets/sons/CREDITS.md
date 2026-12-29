@@ -7,3 +7,6 @@
 | grillons | Lisa Redfern, soundbible.com/2083 (extrait, boucle) | domaine public |
 | terrasse | stephan, soundbible.com/1664 (extrait, boucle) | domaine public |
 | tonnerre2, mouette0 à 2, flaque0 à 2 | auteurs OpenGameArt, via game-sound-effects | CC0 |
+| avion, reacteur, helico, sirene, klaxon, plouf0 et 1 | auteurs OpenGameArt, via game-sound-effects (extraits, boucles) | CC0 |
+| feu0 à 3 | auteurs Freesound, via game-sound-effects (extraits) | CC0 |
+| cantina, roulage | créés pour Run App (synthèse) | libre |

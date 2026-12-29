@@ -8,7 +8,7 @@ const PI = Math.PI;
 const col = new THREE.Color();
 
 /** Accumule des formes par matériau, avec couleur et luminosité nocturne par sommet. */
-class Assemblage {
+export class Assemblage {
   constructor() { this.lots = {}; this.m = new THREE.Matrix4(); }
   ajouter(mat, g, couleur, lum = 0) {
     if (g.index) g = g.toNonIndexed();

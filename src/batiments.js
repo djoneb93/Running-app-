@@ -266,6 +266,7 @@ function enseigne(S, b, w, H) {
 
 const NEONS = [[1, 0.08, 0.45], [0.06, 0.7, 1], [0.1, 1, 0.65], [1, 0.4, 0.05], [0.6, 0.18, 1]];
 const ORDRE = [7, 8, 0, 3, 7, 2, 8, 3, 1, 7, 6, 8, 3, 5, 0, 7, 4]; // le style espagnol domine
+export const estCantina = (no) => ORDRE[((no % 17) + 17) % 17] === 8;
 const CHAUDES = [0xe8a84a, 0xd9623f, 0xf0b48c, 0xe5708a, 0x3fa7a0, 0xf0dcb8, 0x5a96c8, 0xefc25a, 0xc9543f, 0xf29a76];
 
 /** Hôtel ou petit immeuble de front de mer. w = largeur de la parcelle. */

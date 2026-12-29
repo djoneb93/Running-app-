@@ -1,6 +1,7 @@
 import { Monde, HEURES, METEOS } from './monde.js';
 import { Tapis } from './tapis.js';
-import { Son } from './son.js';
+import { diagnostic } from './diagnostic.js';
+import { Son, VOLUMES } from './son.js';
 
 const $ = (id) => document.getElementById(id);
 const VMAX = 22;
@@ -11,6 +12,7 @@ const sauver = () => { try { localStorage.runapp = JSON.stringify(reglages); } c
 const etat = { enCours: false, source: 'manuel', cible: 0, v: 0, distance: 0, duree: 0, recu: 0, pente: null, fc: null, cadence: 0 };
 const son = new Son();
 const monde = new Monde($('vue'));
+monde.son = son;
 
 // ————— Choix (lieu, heure, météo, qualité) —————
 const QUALITES = { basse: { nom: 'Légère' }, moyenne: { nom: 'Équilibrée' }, haute: { nom: 'Maximale' } };
@@ -46,6 +48,19 @@ for (const [id, cle, effet] of [
   effet(reglages[cle]);
 }
 
+// ————— Volume de chaque son —————
+reglages.volumes = { ...reglages.volumes };
+for (const [nom, titre] of Object.entries(VOLUMES)) {
+  const l = document.createElement('label'), i = Object.assign(document.createElement('input'), { type: 'range', min: 0, max: 100, step: 1 }), o = document.createElement('output');
+  const poser = (v) => { i.value = v; o.textContent = v; son.regler(nom, +v); };
+  i.dataset.volume = nom;
+  i.oninput = () => { reglages.volumes[nom] = +i.value; poser(+i.value); sauver(); };
+  i.onchange = () => { son.demarrer(); son.apercu(nom); };
+  l.append(titre, i, o); $('volumes').append(l);
+  poser(reglages.volumes[nom] ?? 50);
+  $('b-defaut').addEventListener('click', () => { delete reglages.volumes[nom]; poser(50); sauver(); });
+}
+
 monde.onEclair = (retard) => { if (etat.enCours) son.tonnerre(retard); };
 
 // ————— Tapis —————
@@ -73,6 +88,13 @@ function majMode() {
   $('manuel').hidden = t;
   for (const b of document.querySelectorAll('.b-tapis')) b.textContent = t ? 'Déconnecter le tapis' : 'Connecter le tapis';
 }
+// Fenêtre de connexion : elle s'ouvre à chaque clic et dit toujours ce qui se passe.
+const dire = (s, texte, aide = [], details = '') => {
+  $('t-etat').dataset.s = s; $('t-etat').textContent = texte;
+  $('t-aide').replaceChildren(...aide.map((x) => Object.assign(document.createElement('li'), { textContent: x })));
+  $('t-details').textContent = details;
+};
+let essai = 0;
 async function connecter(tous) {
   message('');
   if (etat.source === 'tapis' && !tous) {
@@ -82,11 +104,22 @@ async function connecter(tous) {
     $('etat').textContent = 'Vitesse manuelle';
     return majMode();
   }
-  if (!Tapis.disponible) return message("Ce navigateur ne donne pas accès au Bluetooth. Ouvre l'application dans Chrome ou Edge, sur ordinateur.");
+  const n = ++essai, debut = performance.now();
+  if (!$('d-tapis').open) $('d-tapis').showModal();
+  if (Tapis.disponible) {
+    dire('attente', 'Choisis ton tapis dans la petite fenêtre du navigateur.', [
+      tous ? 'Tous les appareils Bluetooth proches vont s’afficher : cherche « CITYSPORTS-Linker ».' : 'Dans la liste, clique sur « CITYSPORTS-Linker », puis sur « Associer ».',
+      'Aucune petite fenêtre ne s’ouvre ? La page est sûrement affichée dans un aperçu : télécharge run-app.html, puis ouvre-le avec Chrome ou Edge.']);
+  }
   try {
+    if (!Tapis.disponible) throw new DOMException('navigator.bluetooth absent', 'Absent');
     await tapis.connecter(tous);
+    if (n === essai) dire('ok', `Connecté à ${$('etat').textContent}.`, ['Démarre ton tapis : le paysage suivra sa vitesse.', 'Ferme cette fenêtre, puis clique sur « Commencer ».']);
   } catch (e) {
-    if (e.name !== 'NotFoundError') message(`Connexion impossible : ${e.message}`);
+    if (n !== essai) return;
+    const d = await diagnostic(e, performance.now() - debut);
+    if (n !== essai) return;
+    dire('erreur', d.titre, d.aide, d.details);
     if (!tapis.device) {
       repasserManuel();
       $('etat').dataset.s = 'manuel';
@@ -95,6 +128,9 @@ async function connecter(tous) {
     }
   }
 }
+$('t-chercher').onclick = () => connecter(false);
+$('t-tous').onclick = () => connecter(true);
+$('t-fermer').onclick = () => $('d-tapis').close();
 document.querySelectorAll('.b-tapis').forEach((b) => { b.onclick = () => connecter(false); });
 document.querySelectorAll('.b-tous').forEach((b) => { b.onclick = () => connecter(true); });
 
@@ -118,6 +154,7 @@ async function garderEcran() {
 document.addEventListener('visibilitychange', () => { if (etat.enCours && !document.hidden) garderEcran(); });
 
 function demarrer() {
+  $('panneau').hidden = true;
   etat.enCours = true;
   document.body.dataset.phase = 'course';
   son.demarrer();
@@ -139,7 +176,7 @@ function terminer() {
 }
 $('partir').onclick = demarrer;
 $('terminer').onclick = terminer;
-$('b-reglages').onclick = () => { $('panneau').hidden = !$('panneau').hidden; };
+$('b-reglages').onclick = $('b-reglages2').onclick = () => { $('panneau').hidden = !$('panneau').hidden; };
 $('b-plein').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
 
 let repos;
@@ -214,7 +251,7 @@ function boucle(t) {
   if (but === 0 && etat.v < 0.03) etat.v = 0;
   if (etat.enCours && etat.v > 0.1) { etat.distance += etat.v * reel; etat.duree += reel; }
   if (!prise && t - lache > 2500) { const k = Math.exp(-dt * 1.6); monde.regard.x *= k; monde.regard.y *= k; }
-  if (monde.image(dt, etat.v, etat.cadence) && etat.enCours) son.pas(etat.v, reglages.meteo === 'pluie' || reglages.meteo === 'apres');
+  if (monde.image(dt, etat.v, etat.cadence, etat.enCours && etat.v > 0.2) && etat.enCours) son.pas(etat.v, reglages.meteo === 'pluie' || reglages.meteo === 'apres');
   if (t - affiche > 200) { affiche = t; afficher(); }
 }
 
@@ -228,4 +265,4 @@ try {
   console.error(e);
   $('chargement').textContent = `Le monde 3D n'a pas pu démarrer : ${e.message}`;
 }
-if (location.hash === '#test') Object.assign(window, { monde, etat, tapis });
+if (location.hash === '#test') Object.assign(window, { monde, etat, tapis, son });

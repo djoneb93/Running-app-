@@ -1,14 +1,17 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
-import { chemin, cheminPente, hauteur, hash, bruit, CHEMIN_GLSL, DEMI, RIVAGE, NIVEAU } from './relief.js';
+import { chemin, cheminPente, hauteur, hash, bruit, CHEMIN_GLSL, DEMI, RIVAGE, NIVEAU, LOT, CYCLE, GAUCHE, rueA, rueB, estRue, ecartRoute } from './relief.js';
 import * as M from './modeles.js';
 import { paves, sable, ecume } from './textures.js';
-import { immeuble, tour } from './batiments.js';
+import { immeuble, tour, estCantina } from './batiments.js';
+import { Route, places, occupee, COULEURS } from './route.js';
+import { garee, TYPES } from './voitures.js';
+import { Evenements } from './evenements.js';
 import { Foule } from './gens.js';
 import { Rendu } from './rendu.js';
 import { Voute } from './ciel.js';
-import { Plage, PAS_SCENE, centreScene } from './plage.js';
+import { Plage, PAS_SCENE, centreScene, figer } from './plage.js';
 import grassJpg from '../assets/grass.jpg';
 import dirtJpg from '../assets/dirt_color.jpg';
 import waterJpg from '../assets/waternormals.jpg';
@@ -97,6 +100,9 @@ export class Monde {
     this.rendu = new Rendu(r, this.scene, this.camera);
     this.foule = new Foule(this.scene);
     this.plage = new Plage(this.scene);
+    this.route = new Route(this.scene);
+    this.evenements = new Evenements(this);
+    this.distances = {};
     this.onEclair = () => {};
     this.regard = { x: 0, y: 0 };
     this.chantier = [];
@@ -130,6 +136,11 @@ export class Monde {
     await this.foule.charger(this.mat, async (p) => { progres(0.8 + 0.12 * p); await pause(); });
     const vivants = await this.plage.charger(this.foule, this.mat, async (p) => { progres(0.92 + 0.08 * p); await pause(); });
     for (const [nom, [portee, max, [objet, corps]]] of Object.entries(vivants)) this.ajouterModele(nom, portee, max, true, [...Object.entries(objet).map(([m, g]) => [this.mat[m], g]), ...corps]);
+    // Conducteurs des cabriolets, assis une fois pour toutes, puis voitures et événements.
+    const { clips } = this.plage, assis = (n, clip) => figer(this.foule.sources[n], clips[clip], 6);
+    this.route.matBord = this.matBord;
+    this.route.preparer(this.mat, { uNuit: nuit, uMouille: mouille }, terre, [assis('m01', 'm_sit_chair_idle_relaxed_01'), assis('f17', 'f_sit_chair_idle_relaxed_01')]);
+    this.evenements.preparer();
     this.lampes = [0, 1, 2].map(() => { const l = new THREE.PointLight(0xffb468, 0, 20, 1.9); l.visible = false; this.scene.add(l); return l; });
   }
 
@@ -153,6 +164,9 @@ export class Monde {
       verre: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.07, metalness: 0.8 }),
       neon: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4 }),
       tronc: auVent(new THREE.MeshStandardMaterial({ vertexColors: true, map: null, bumpMap: terre, bumpScale: 2.5, roughness: 0.95 }), 0.0016, { puissance: 2 }),
+      peinture: new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: 0.15, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.05, side: THREE.DoubleSide }),
+      chrome: new THREE.MeshStandardMaterial({ color: 0xdfe3e6, metalness: 1, roughness: 0.14 }),
+      verni: new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.1, side: THREE.DoubleSide }),
       palmes: auVent(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide }), 0.0016, { puissance: 2, translucide: true }),
     };
     const crepi = this.crepi, facade = this.mat.facade = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, normalMap: crepi, normalScale: new THREE.Vector2(0.35, 0.35) });
@@ -427,6 +441,7 @@ export class Monde {
       para1: [320, 90, true, () => M.parasol({ c1: 0xf0b429, c2: 0xffffff })],
       para2: [320, 90, true, () => M.parasol({ c1: 0xe4604e, c2: 0xffffff })],
       lampe: [420, 40, true, M.lampadaire], banc: [160, 20, true, M.banc], corbeille: [120, 12, true, M.corbeille],
+      ...Object.fromEntries(Object.keys(TYPES).map((t) => [`auto_${t}`, [260, 26, true, () => garee(t)]])),
       voilier: [2000, 14, false, M.voilier],
     };
     for (const [i, p] of [{ h: 8.5, penche: 1.6, graine: 1 }, { h: 10.5, penche: 0.7, graine: 2 }, { h: 7, penche: 2.3, graine: 3 }, { h: 11, penche: 0, royal: true, graine: 4 }].entries()) {
@@ -445,6 +460,7 @@ export class Monde {
   ajouterModele(nom, portee, max, ombre, pieces) {
     this.modeles[nom] = { portee, max, pieces: pieces.map(([mat, g]) => {
       const im = new THREE.InstancedMesh(g, mat, max);
+      if (mat === this.mat.peinture) im.setColorAt(0, new THREE.Color(1, 1, 1));
       im.count = 0; im.frustumCulled = false; im.castShadow = ombre; im.receiveShadow = true;
       this.scene.add(im);
       return im;
@@ -543,7 +559,7 @@ export class Monde {
     c.showSunDisc.value = 1;
   }
 
-  vivants() { return [...this.foule.gens, ...this.foule.rivage].map((p) => p.groupe).concat(this.plage.groupes.map((a) => a.g), this.plage.bateau, this.plage.paddle); }
+  vivants() { return [...this.foule.gens, ...this.foule.rivage].map((p) => p.groupe).concat(this.plage.groupes.map((a) => a.g), this.plage.bateau, this.plage.paddle, this.route.toutes().map((v) => v.g), this.evenements.objets()); }
 
   // ————— Génération au fil de la course —————
 
@@ -606,10 +622,10 @@ export class Monde {
   /** Place immeubles, palmiers et mobilier ; toujours les mêmes pour un bloc donné. */
   semer(k) {
     const out = [], u0 = k * BLOC, Y = new THREE.Vector3(0, 1, 0);
-    const ajouter = (nom, d, u, { r = 0, s = 1, y } = {}) => {
+    const ajouter = (nom, d, u, { r = 0, s = 1, y, couleur } = {}) => {
       const x = chemin(u) + d;
       const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y ?? hauteur(x, u), -u), new THREE.Quaternion().setFromAxisAngle(Y, r - Math.atan(cheminPente(u))), new THREE.Vector3(s, s, s));
-      out.push({ nom, x, z: -u, m });
+      out.push({ nom, x, z: -u, m, couleur });
     };
     const versMer = Math.PI / 2;
     // Régulièrement espacés : f(indice, position), pour les indices dont la position tombe dans ce bloc.
@@ -617,19 +633,36 @@ export class Monde {
 
     // Parcelles de largeurs inégales ; un immeuble unique sur chacune.
     const limite = (i) => i * 27 + 9 * (hash(i, 40) - 0.5);
-    for (let i = Math.floor(u0 / 27) - 1; i * 27 < u0 + BLOC + 20; i++) {
-      const a = limite(i), l = limite(i + 1) - a - 1.6 - 3 * hash(i, 41), u = a + l / 2;
+    const centre = (i) => (i + 0.5) * LOT, passage = 5.6; // une rue transversale remplace un immeuble ; ses voisins vont jusqu'au trottoir
+    for (let i = Math.floor(u0 / LOT) - 1; i * LOT < u0 + BLOC + 20; i++) {
+      if (estRue(i)) continue;
+      const a = estRue(i - 1) ? centre(i - 1) + passage : limite(i), fin = estRue(i + 1) ? centre(i + 1) - passage : limite(i + 1) - 1.6 - 3 * hash(i, 41), l = fin - a, u = a + l / 2;
       if (u >= u0 && u < u0 + BLOC) this.chantier.push({ k, u, d: -17.6 - 2.6 * hash(i, 43), creer: () => immeuble(i, l) });
     }
-    tous(43, (i, u) => { if (hash(i, 50) < 0.85) this.chantier.push({ k, u: u + 14 * hash(i, 52), d: -62 - 45 * hash(i, 51), loin: true, creer: () => tour(i) }); });
+    // Rues transversales : immeuble au fond, palmiers et lampadaires sur les trottoirs.
+    const croix = [];
+    for (let n = Math.floor((u0 - 200) / (LOT * CYCLE)) - 1; rueA(n) < u0 + 200; n++) for (const c of [rueA(n), rueB(n)]) croix.push(c);
+    const loinCroix = (u) => Math.min(...croix.map((c) => Math.abs(u - c)));
+    for (const c of croix) if (c >= u0 && c < u0 + BLOC) {
+      const biais = (d) => c + cheminPente(c) * (-17 - d);
+      this.chantier.push({ k, u: biais(-59), d: -59, creer: () => immeuble(Math.round(c / LOT) * 5 + 3, 36) });
+      for (const d of [-18.5, -27, -35.5]) for (const s of [-1, 1]) ajouter('palm3', d, biais(d) + s * 4.4, { r: d * s, s: 0.72 });
+      for (const s of [-1, 1]) ajouter('lampe', -14.2, c + s * 4.2);
+    }
+    for (let n = Math.floor((u0 - 60) / (LOT * CYCLE)) - 1; rueA(n) < u0 + BLOC; n++) places(n).forEach((u, i) => {
+      if (u < u0 || u >= u0 + BLOC || !occupee(n, i)) return;
+      const t = Object.keys(TYPES)[Math.floor(hash(i, n, 6) * 4)], q = Math.floor(hash(i, n, 7) * COULEURS.length), sens = ((n % 2) + 2) % 2 ? 0 : Math.PI;
+      ajouter(`auto_${t}`, GAUCHE + 1.12, u, { r: sens + 0.03 * (hash(i, n, 8) - 0.5), y: NIVEAU + 0.045, couleur: new THREE.Color(COULEURS[q]) });
+    });
+    tous(43, (i, u) => { if (hash(i, 50) < 0.85 && loinCroix(u + 14 * hash(i, 52)) > 36) this.chantier.push({ k, u: u + 14 * hash(i, 52), d: -62 - 45 * hash(i, 51), loin: true, creer: () => tour(i) }); });
 
     tous(8.5, (i, u) => ajouter(`palm${Math.floor(hash(i, 1) * 3)}`, -5.6 - 1.1 * hash(i, 2), u + 2 * hash(i, 3), { r: hash(i, 4) * 6.28, s: 0.85 + 0.3 * hash(i, 5) }));
-    tous(11, (i, u) => { if (hash(i, 6) < 0.8) ajouter('palm3', -11.8, u, { r: hash(i, 7) * 6.28, s: 0.9 + 0.2 * hash(i, 8) }); });
+    tous(11, (i, u) => { if (hash(i, 6) < 0.8 && ecartRoute(u) > 1.5) ajouter('palm3', -11.8, u, { r: hash(i, 7) * 6.28, s: 0.9 + 0.2 * hash(i, 8) }); });
     tous(17, (i, u) => {
       const n = Math.floor(hash(i, 9) * 3.4); // petits bouquets de cocotiers dans les dunes
       for (let q = 0; q < n; q++) ajouter(`palm${(q + i + 300000) % 3}`, 6.6 + 4 * hash(i, 10 + q), u + 7 * hash(i, 14 + q), { r: hash(i, 18 + q) * 6.28, s: 0.7 + 0.45 * hash(i, 22 + q) });
     });
-    tous(4, (i, u) => { if (((i % 8) + 8) % 8 < 6) ajouter('haie', -12.9, u); });
+    tous(4, (i, u) => { if (((i % 8) + 8) % 8 < 6 && loinCroix(u) > 6.4) ajouter('haie', -12.9, u); });
     tous(2.6, (i, u) => { if (bruit(u / 13, 4) + 0.5 * hash(i, 26) > 0.42) ajouter('raisinier', 5.6 + 1.8 * hash(i, 27), u, { r: hash(i, 28) * 6.28, s: 0.35 + 0.4 * hash(i, 29) }); });
     tous(24, (i, u) => { ajouter('lampe', -4.2, u); if (i % 2) ajouter('banc', -4.6, u + 9, { r: versMer }); if (i % 4 === 0) ajouter('corbeille', -4.4, u + 11); });
     // Clairières pour les jeux et la danse (voir plage.js).
@@ -676,6 +709,7 @@ export class Monde {
       const u = (k + hash(i, k, 1)) * TUILE, r = hash(k, i, 2), jardin = i % 5 > 0;
       const d = jardin ? -3.95 - 9 * r ** 1.3 : 4.5 + 7 * r, x = chemin(u) + d, t = hash(i, k, 5);
       if (!jardin && bruit(x / 2.2, u / 2.2) < -0.1 + (d - 8) * 0.12) continue;
+      if (jardin && d < -6.4 && ecartRoute(u) < 0.6) continue;
       const s = jardin ? 0.05 + 0.035 * hash(i, k, 3) : 0.16 + 0.24 * hash(i, k, 3), a = hash(i, k, 4) * 6.283, l = jardin ? s * 1.7 : s;
       const cs = Math.cos(a) * l, sn = Math.sin(a) * l;
       e.set([cs, 0, -sn, 0, 0, s, 0, 0, sn, 0, cs, 0, x, hauteur(x, u) - 0.015, -(u - k * TUILE), 1], n * 16);
@@ -692,6 +726,7 @@ export class Monde {
   }
 
   generer(budget = 1) {
+    this.route.generer(this.u);
     const kb = Math.floor(this.u / BLOC), kt = Math.floor(this.u / TUILE);
     let reste = budget;
     for (let k = kb - 1; k <= kb + BLOCS_DEVANT && reste > 0; k++) if (!this.blocs.has(k)) { this.creerBloc(k); reste--; }
@@ -717,14 +752,14 @@ export class Monde {
       if (nom.startsWith('palm') && dist > this.qualite.fin) nom = nom.replace('palm', 'palmLoin');
       const e = this.modeles[nom], i = n[nom] ?? 0;
       if ((e.portee && dist > e.portee) || i >= e.max) continue;
-      for (const im of e.pieces) im.setMatrixAt(i, o.m);
+      for (const im of e.pieces) { im.setMatrixAt(i, o.m); if (o.couleur && im.instanceColor) { im.setColorAt(i, o.couleur); im.instanceColor.needsUpdate = true; } }
       n[nom] = i + 1;
     }
     for (const [nom, e] of Object.entries(this.modeles)) for (const im of e.pieces) { im.count = n[nom] ?? 0; im.instanceMatrix.needsUpdate = true; }
   }
 
   /** Avance de v (m/s) pendant dt et dessine une image. Retourne true quand un pied touche le sol. */
-  image(dt, v, cadence) {
+  image(dt, v, cadence, actif) {
     temps.value += dt;
     this.u += (v * dt) / Math.hypot(1, cheminPente(this.u));
     this.generer(1);
@@ -738,9 +773,37 @@ export class Monde {
     this.foule.avancer(dt, this.u, v, pluie);
     this.plage.avancer(dt, this.u, { nuit: nuit.value, desert: pluie });
     if (pluie) this.orage(dt);
+    this.route.avancer(dt, this.u, nuit.value, this.confort);
+    this.evenements.avancer(dt, actif);
     this.placerCamera(amp);
+    this.sonoriser(dt);
     this.dessiner(dt);
     return Math.floor(this.foulee) !== avant;
+  }
+
+  /** Fait entendre un son à un endroit du décor : distance, côté et effet Doppler. id vide = son bref. */
+  entendre(id, nom, pos, { volume = 1, proche = 10, coupure = 9000, vitesse = 1, retard = 0 } = {}) {
+    if (!this.son?.ctx) return;
+    const e = this.camera.matrixWorld.elements, dx = pos.x - this.camera.position.x, dy = pos.y - this.camera.position.y, dz = pos.z - this.camera.position.z, dist = Math.hypot(dx, dy, dz);
+    const o = { volume: volume / (1 + (dist / proche) ** 2), cote: 0.85 * (dx * e[0] + dy * e[1] + dz * e[2]) / (dist + 3), coupure: Math.max(350, coupure / (1 + dist / (proche * 4))), vitesse };
+    if (!id) return this.son.jouer(nom, { ...o, retard });
+    const avant = this.distances[id], v = avant && temps.value - avant.t < 0.3 ? (avant.v ?? 0) * 0.85 + 0.15 * ((dist - avant.d) / Math.max(0.005, temps.value - avant.t)) : 0;
+    this.distances[id] = { d: dist, t: temps.value, v };
+    this.son.suivre(id, nom, { ...o, vitesse: vitesse * (343 / (343 + Math.max(-60, Math.min(60, v)))) });
+  }
+
+  /** Voitures qui passent, musique des cantinas et radio de la plage. */
+  sonoriser(dt) {
+    if (!this.son?.ctx || !dt) return;
+    this.route.voitures.concat(this.route.police).forEach((v, i) => {
+      if (!v.t) return;
+      this.entendre(`auto${i}`, 'roulage', v.g.position, { volume: 0.16 + 0.05 * v.v, proche: 7, vitesse: 0.75 + v.v * 0.035 });
+      if (v === this.route.police) this.entendre('sirene', 'sirene', v.g.position, { volume: 0.32, proche: 16, coupure: 3500 });
+      if (v.musique) this.entendre('radio', 'cantina', v.g.position, { volume: 0.5, proche: 9, coupure: 6000 });
+    });
+    const i0 = Math.floor(this.u / LOT), pos = new THREE.Vector3(), nuitee = nuit.value > 0.5 ? 1 : 0.6;
+    for (let i = i0 - 2; i <= i0 + 3; i++) if (estCantina(i) && !estRue(i)) { const u = (i + 0.5) * LOT; this.entendre(`cantina${i}`, 'cantina', pos.set(chemin(u) - 17, NIVEAU + 2, -u), { volume: 0.55 * nuitee, proche: 13, coupure: 4200 }); }
+    for (const a of this.plage.groupes) if (a.g.visible && a.type === 'danse') this.entendre(`sono${a.i}`, 'cantina', pos.copy(a.g.position), { volume: 0.42, proche: 11, coupure: 3600 });
   }
 
   /** Éclairs doux et espacés ; le tonnerre suit avec un retard, selon la distance. Aucun flash en mode « caméra stable ». */

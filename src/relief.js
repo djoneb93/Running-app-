@@ -20,6 +20,15 @@ export const DEMI = 3.6;       // demi-largeur de la promenade
 export const RIVAGE = 36;      // distance de la promenade à l'eau
 export const NIVEAU = 3.3;     // altitude de la promenade ; la mer est à 0
 
+// Rue côté immeubles : présente par tronçons, entre deux rues transversales qui remplacent chacune un immeuble.
+export const LOT = 27, CYCLE = 12;
+export const DROITE = -7, GAUCHE = -12.3, VOIE = -8.6;
+export const rueA = (n) => (n * CYCLE + 2.5) * LOT;
+export const rueB = (n) => (n * CYCLE + 8.5) * LOT;
+export const estRue = (i) => { const m = ((i % CYCLE) + CYCLE) % CYCLE; return m === 2 || m === 8; };
+/** Écart (m) au tronçon de rue le plus proche ; négatif quand on est à sa hauteur. */
+export function ecartRoute(u) { const n = Math.floor(u / (LOT * CYCLE)); return Math.min(...[n - 1, n, n + 1].map((k) => Math.max(rueA(k) - 3 - u, u - rueB(k) - 3))); }
+
 export function hauteur(x, u) {
   const d = x - chemin(u);
   if (d > DEMI + 0.5) {
@@ -27,6 +36,6 @@ export function hauteur(x, u) {
     const plage = NIVEAU - 0.9 - (NIVEAU - 0.9 + 0.05) * smooth(6, RIVAGE + 2, d) - 0.045 * Math.max(0, d - RIVAGE - 2);
     return plage + dune + 0.09 * bruit(x / 2.3, u / 2.3) * smooth(5, 9, d) * (1 - smooth(RIVAGE - 14, RIVAGE - 4, d));
   }
-  if (d < -DEMI - 0.2) return NIVEAU + 0.02 + 0.22 * smooth(DEMI + 0.2, 7, -d) * (1 - smooth(9.5, 12.5, -d)) * (0.6 + 0.4 * bruit(x / 6, u / 6));
+  if (d < -DEMI - 0.2) return NIVEAU + 0.02 + 0.22 * smooth(DEMI + 0.2, 7, -d) * (1 - smooth(9.5, 12.5, -d)) * (1 - smooth(5.6, 6.7, -d) * (1 - smooth(0.5, 5, ecartRoute(u)))) * (0.6 + 0.4 * bruit(x / 6, u / 6));
   return NIVEAU;
 }

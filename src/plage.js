@@ -19,7 +19,7 @@ export const typeScene = (i, nuit) => { const l = nuit ? NUIT : JOUR; return l[(
 /** Centre de la scène i, le long de la promenade et vers la mer. */
 export const centreScene = (i) => ({ u: i * PAS_SCENE + 20, d: 20 + 3 * hash(i, 301) });
 
-class Baigneur {
+export class Baigneur {
   constructor(source, clips) {
     this.groupe = new THREE.Group();
     this.corps = clone(source);
@@ -55,7 +55,7 @@ class Baigneur {
 }
 
 /** Fige un personnage animé en géométries simples, que l'on peut répéter sans coût. */
-function figer(source, clip, temps, retouche) {
+export function figer(source, clip, temps, retouche) {
   const b = new Baigneur(source, { [clip.name]: clip }), out = [];
   b.jouer(clip.name, temps); b.mixer.update(0);
   retouche?.(b);

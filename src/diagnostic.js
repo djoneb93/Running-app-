@@ -1,0 +1,30 @@
+// Traduit un échec de connexion Bluetooth en explication claire et en gestes à faire.
+const OUVRIR = 'Télécharge le fichier run-app.html sur ton ordinateur, puis fais un clic droit dessus : « Ouvrir avec », Chrome ou Edge.';
+
+/** delai : temps écoulé (ms) entre le clic et l'échec. env : pour les tests. */
+export async function diagnostic(e, delai, env = {}) {
+  const nav = env.navigator ?? navigator, ua = nav.userAgent ?? '';
+  const cadre = env.cadre ?? (() => { try { return window.top !== window; } catch { return true; } })();
+  const mac = /Mac/.test(ua), ios = /iPhone|iPad/.test(ua), autre = /Firefox|FxiOS/.test(ua) ? 'Firefox' : /Safari/.test(ua) && !/Chrome|Chromium|Edg/.test(ua) ? 'Safari' : '';
+  let adaptateur = null;
+  try { adaptateur = await Promise.race([nav.bluetooth?.getAvailability?.() ?? null, new Promise((r) => setTimeout(r, 1500, null))]); } catch { /* interdit dans un aperçu */ }
+  const details = `Détails : ${e.name} – ${e.message} · Bluetooth ${adaptateur === null ? 'inconnu' : adaptateur ? 'détecté' : 'non détecté'} · ${cadre ? 'page dans un aperçu' : 'page seule'} · ${ua}`;
+  const R = (titre, ...aide) => ({ titre, aide, details });
+  const bloque = /SecurityError|NotAllowedError/.test(e.name);
+
+  if (ios) return R('L’iPhone et l’iPad ne permettent pas cette connexion.', 'Ouvre l’application sur un ordinateur, dans Chrome ou Edge.');
+  if (autre) return R(`${autre} ne sait pas se connecter en Bluetooth.`, OUVRIR);
+  if (cadre || bloque || /Electron|Claude\//.test(ua)) return R('La page est ouverte dans un aperçu, qui bloque le Bluetooth.', OUVRIR, 'Clique de nouveau sur « Connecter le tapis ».');
+  if (e.name === 'Absent') {
+    if (nav.brave) return R('Brave désactive le Bluetooth par défaut.', 'Ouvre plutôt le fichier dans Chrome ou Edge.');
+    return R('Ce navigateur ne donne pas accès au Bluetooth.', OUVRIR);
+  }
+  if (adaptateur === false || /adapter/i.test(e.message)) return R('Le Bluetooth de l’ordinateur est éteint ou introuvable.',
+    mac ? 'Réglages Système > Bluetooth : active-le.' : 'Paramètres Windows > Bluetooth et appareils : active-le.',
+    mac ? 'Réglages Système > Confidentialité et sécurité > Bluetooth : autorise ton navigateur, puis relance-le.' : 'Si rien n’apparaît à cet endroit, l’ordinateur n’a pas de Bluetooth : il faut une petite clé USB Bluetooth.',
+    'Reviens ici et clique sur « Chercher mon tapis ».');
+  if (e.name === 'NotFoundError' && delai < 700) return R('Le navigateur a refusé d’afficher la liste des appareils.', OUVRIR, 'Si tu es déjà dans Chrome ou Edge, vérifie que le Bluetooth de l’ordinateur est allumé.');
+  if (e.name === 'NotFoundError') return R('Aucun tapis choisi.',
+    'Allume le tapis et reste à quelques mètres.', 'Ferme complètement l’application EQiSports du téléphone : le tapis n’accepte qu’une connexion à la fois.', 'Toujours absent de la liste ? Clique sur « Voir tous les appareils ».');
+  return R('Le tapis a été trouvé, mais la connexion a échoué.', 'Ferme l’application EQiSports du téléphone, ou coupe le Bluetooth du téléphone.', 'Éteins puis rallume le tapis, et réessaie.', 'Si ça bloque encore, envoie-moi une capture de cette fenêtre.');
+}

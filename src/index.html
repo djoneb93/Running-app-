@@ -49,7 +49,7 @@ body[data-phase=course] #accueil, body:not([data-phase=course]) .course { displa
 #manuel button { width: 44px; height: 44px; font-size: 1.4rem; padding: 0; }
 #curseur { width: clamp(90px, 12vw, 200px); accent-color: var(--accent); }
 #manuel output { min-width: 5.4em; text-align: right; font-variant-numeric: tabular-nums; }
-#panneau { position: fixed; top: 72px; right: 16px; width: min(380px, calc(100% - 32px)); max-height: calc(100% - 200px); overflow-y: auto; padding: 20px; border-radius: 12px; background: rgb(17 24 20 / .9); display: grid; gap: 18px; }
+#panneau { position: fixed; top: 72px; right: 16px; width: min(380px, calc(100% - 32px)); max-height: calc(100% - 92px); z-index: 2; overflow-y: auto; padding: 20px; border-radius: 12px; background: rgb(17 24 20 / .96); display: grid; gap: 18px; }
 label { display: flex; gap: 10px; align-items: center; cursor: pointer; }
 input[type=checkbox] { width: 19px; height: 19px; accent-color: var(--accent); }
 #barre, #manuel { transition: opacity .4s; }
@@ -64,6 +64,19 @@ body:not([data-phase=course]) #signal { left: auto; right: 16px; justify-items: 
 @media (max-width: 1100px) { #manuel { bottom: auto; top: 72px; right: 16px; } #panneau { top: 146px; } }
 @media (max-width: 620px) { #signal { top: 146px; } #mesures { flex-wrap: wrap; right: 16px; } #mesures .grand { width: 100%; } }
 @media (prefers-reduced-motion: reduce) { #barre, #manuel { transition: none; } }
+#b-reglages2 { align-self: start; }
+.volumes { display: grid; gap: 10px; }
+.volumes label { display: grid; grid-template-columns: 1fr 2.4em; gap: 1px 10px; font-size: .92rem; }
+.volumes input { grid-column: 1; width: 100%; accent-color: var(--accent); }
+.volumes output { grid-column: 2; grid-row: 1 / 3; align-self: center; text-align: right; font-variant-numeric: tabular-nums; opacity: .85; }
+dialog { border: 0; padding: 26px; width: min(560px, calc(100% - 28px)); max-height: calc(100% - 28px); border-radius: 14px; background: #1b2620; color: var(--encre); }
+dialog::backdrop { background: rgb(8 12 10 / .6); }
+dialog h2 { margin: 0 0 14px; font-size: 1.5rem; letter-spacing: -.02em; }
+#t-etat { padding: 13px 15px; border-radius: 9px; background: rgb(246 244 238 / .1); font-weight: 650; }
+#t-etat[data-s=ok] { background: #1f5a36; } #t-etat[data-s=erreur] { background: #6e2219; } #t-etat[data-s=attente] { background: #6b4a10; }
+#t-aide { margin: 14px 0 20px; padding-left: 1.3em; display: grid; gap: 7px; }
+#t-aide:empty { display: none; }
+#t-details { margin-top: 18px; font-size: .82rem; opacity: .75; overflow-wrap: anywhere; }
 </style>
 </head>
 <body data-phase="chargement">
@@ -80,6 +93,7 @@ body:not([data-phase=course]) #signal { left: auto; right: 16px; justify-items: 
     <button class="b-tapis" type="button">Connecter le tapis</button>
   </div>
   <button class="b-tous lien" type="button" style="align-self:start">Mon tapis n'apparaît pas dans la liste</button>
+  <button id="b-reglages2" type="button">Réglages et volume des sons</button>
   <div id="chargement" role="status">Préparation de la promenade…<div class="piste"><div id="jauge"></div></div></div>
 </main>
 
@@ -106,14 +120,29 @@ body:not([data-phase=course]) #signal { left: auto; right: 16px; justify-items: 
   <output><span id="cible">0,0</span> km/h</output>
 </div></div>
 <section id="panneau" hidden aria-label="Réglages">
+  <fieldset><legend>Volume des sons</legend>
+    <div class="volumes" id="volumes"></div>
+  </fieldset>
+  <label><input id="c-son" type="checkbox"> Sons activés</label>
+  <button id="b-defaut" class="lien" type="button" style="justify-self:start">Remettre les volumes conseillés</button>
   <fieldset><legend>Heure</legend><div class="choix" data-choix="heure"></div></fieldset>
   <fieldset><legend>Météo</legend><div class="choix" data-choix="meteo"></div></fieldset>
   <fieldset><legend>Qualité d'image</legend><div class="choix" data-choix="qualite"></div></fieldset>
-  <label><input id="c-son" type="checkbox"> Sons</label>
   <label><input id="c-confort" type="checkbox"> Caméra stable, sans balancement ni éclairs</label>
   <div class="actions"><button class="b-tapis" type="button">Connecter le tapis</button></div>
   <button class="b-tous lien" type="button" style="justify-self:start">Mon tapis n'apparaît pas dans la liste</button>
 </section>
+<dialog id="d-tapis" aria-labelledby="t-titre">
+  <h2 id="t-titre">Connexion du tapis</h2>
+  <div id="t-etat" role="status"></div>
+  <ol id="t-aide"></ol>
+  <div class="actions">
+    <button id="t-chercher" type="button">Chercher mon tapis</button>
+    <button id="t-tous" type="button">Voir tous les appareils</button>
+    <button id="t-fermer" type="button">Fermer</button>
+  </div>
+  <p id="t-details"></p>
+</dialog>
 <script type="module">/*APP*/</script>
 </body>
 </html>

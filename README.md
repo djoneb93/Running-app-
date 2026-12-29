@@ -23,13 +23,12 @@ Ouvrir `dist/run-app.html` dans Chrome ou Edge sur ordinateur. Rien à installer
 | `src/gens.js` | passants, joggeurs, cyclistes |
 | `src/plage.js` | vie de la plage : baigneurs, volley, danse, feu de camp, bateaux |
 | `src/ciel.js` | ciel du crépuscule et de la nuit |
-| `src/son.js` | pas, pluie, vagues, tonnerre |
 | `src/modeles.js` | palmiers, haies, mobilier |
 | `src/textures.js` | pavés, sable, écume |
 | `src/monde.js` | lumière, mer, reflets, génération du décor |
 | `src/rendu.js` | effets d'image (occlusion, halo, rayons, étalonnage) |
 | `src/tapis.js` | Bluetooth |
-| `src/son.js` | mer, vent, mouettes, pas |
+| `src/son.js` | pas, pluie, vagues, tonnerre, ambiance du soir |
 
 Crédits : three.js (MIT, dont `waternormals.jpg`) ; textures de sol et herbe d'ez-tree (MIT, voir `assets/LICENCE-ez-tree.txt`) ; personnages et animations Microsoft Rocketbox (MIT, voir `assets/gens/LICENCE-rocketbox.md`) ; sons : voir `assets/sons/CREDITS.md` (CC0, CC BY et domaine public) ; effets postprocessing (Zlib) et n8ao (CC0).
 

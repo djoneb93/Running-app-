@@ -77,6 +77,7 @@ const tapis = new Tapis({
     if (s === 'ok') { etat.source = 'tapis'; etat.cible = 0; message(''); }
     $('etat').dataset.s = s;
     $('etat').textContent = texte;
+    if (s === 'attente' && $('d-tapis').open) dire('attente', texte, ['Reste près du tapis : l’application réessaie toute seule, jusqu’à 6 fois.']);
     majMode();
   },
 });
@@ -118,7 +119,7 @@ async function connecter(tous) {
     await tapis.connecter(tous);
     if (n === essai) dire('ok', `Connecté à ${$('etat').textContent}.`, ['Démarre ton tapis : le paysage suivra sa vitesse.', 'Ferme cette fenêtre, puis clique sur « Commencer ».']);
   } catch (e) {
-    if (n !== essai) return;
+    if (n !== essai || e.name === 'AbortError') return;
     const d = await diagnostic(e, performance.now() - debut);
     if (n !== essai) return;
     dire('erreur', d.titre, d.aide, d.details, d.copier);

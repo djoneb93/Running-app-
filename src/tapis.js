@@ -69,6 +69,8 @@ export class Tapis {
     this.onData = onData;
     this.onStatus = onStatus;
     this.device = null;
+    this.tour = 0; // numéro de la connexion en cours : une nouvelle demande annule les précédentes
+    this.pause = 700; // attente entre deux essais (ms), de plus en plus longue
   }
 
   static get disponible() { return !!navigator.bluetooth; }
@@ -81,61 +83,102 @@ export class Tapis {
            : { filters: [{ services: [FTMS] }, { services: [RSC] }, { namePrefix: 'CITYSPORTS' }], optionalServices });
     this.deconnecter();
     this.device = device;
-    this.voulu = true;
+    const tour = this.tour;
     device.addEventListener('gattserverdisconnected', () => {
-      if (this.device === device && this.voulu) this.reconnecter(device);
+      if (this.tour === tour && this.ouvert) this.reconnecter(device, tour);
     });
     try {
-      await this.ouvrir(device);
+      await this.insister(device, tour);
     } catch (e) {
-      this.deconnecter();
+      if (this.tour === tour) this.deconnecter();
       throw e;
     }
   }
 
-  async ouvrir(device) {
+  /** Beaucoup de tapis coupent la liaison juste après l'avoir acceptée, surtout sous Windows : on recommence. */
+  async insister(device, tour, essais = 6) {
+    const journal = [];
+    for (let n = 1; ; n++) {
+      const debut = performance.now();
+      try { return await this.ouvrir(device, tour, n); } catch (e) {
+        this.verifier(tour);
+        journal.push(`${this.etape} ${Math.round(performance.now() - debut)} ms`);
+        if (e.definitif || n >= essais) { if (!e.definitif) e.journal = journal.join(', '); throw e; }
+        if (device.gatt.connected) device.gatt.disconnect();
+        this.onStatus('attente', `Le tapis a coupé la liaison, nouvel essai ${n + 1}/${essais}…`);
+        await new Promise((r) => setTimeout(r, this.pause * n));
+        this.verifier(tour);
+      }
+    }
+  }
+
+  verifier(tour) { if (this.tour !== tour) throw new DOMException('Connexion remplacée', 'AbortError'); }
+
+  /** Abandonne une étape qui ne répond pas : sans cela, Windows peut attendre sans fin. */
+  limite(promesse, ms = 12000) {
+    let t;
+    return Promise.race([promesse, new Promise((_, non) => { t = setTimeout(() => non(new DOMException('Le tapis ne répond pas', 'TimeoutError')), ms); })]).finally(() => clearTimeout(t));
+  }
+
+  async ouvrir(device, tour, essai = 1) {
+    this.ouvert = false;
     const nom = device.name || 'appareil sans nom';
-    this.onStatus('attente', `Connexion à ${nom}…`);
-    const server = await device.gatt.connect();
+    if (essai === 1) this.onStatus('attente', `Connexion à ${nom}…`);
+    this.etape = 'liaison';
+    const server = await this.limite(device.gatt.connect());
+    this.verifier(tour);
+    this.etape = 'services';
     const essais = [[FTMS, TREADMILL_DATA, parseTreadmillData], [RSC, RSC_MEASUREMENT, parseRsc]];
     const foulee = new Foulee();
     for (const [service, carac, lire] of essais) {
       let c;
       try {
-        c = await (await server.getPrimaryService(service)).getCharacteristic(carac);
+        c = await this.limite(server.getPrimaryService(service).then((x) => x.getCharacteristic(carac)));
       } catch (e) {
         if (e.name === 'NotFoundError') continue;
         throw e;
       }
-      c.addEventListener('characteristicvaluechanged', (e) => {
-        if (this.device !== device) return;
+      this.taire?.(); // une seule écoute à la fois, même après une reprise
+      const ecoute = (e) => {
+        if (this.tour !== tour) return;
         const d = lire(e.target.value);
         if (d.pas !== undefined) d.cadence = foulee.mesurer(d.pas, performance.now());
         this.onData(d);
-      });
-      await c.startNotifications();
+      };
+      c.addEventListener('characteristicvaluechanged', ecoute);
+      this.taire = () => c.removeEventListener('characteristicvaluechanged', ecoute);
+      this.etape = 'abonnement';
+      await this.limite(c.startNotifications());
+      if (!device.gatt.connected) throw new DOMException('Liaison coupée', 'NetworkError');
+      this.verifier(tour);
+      this.ouvert = true;
       this.onStatus('ok', nom);
       return;
     }
     let vus = [];
     try { vus = (await server.getPrimaryServices()).map((s) => s.uuid); } catch { /* aucun service lisible */ }
-    throw new Error(`${nom} ne parle pas le standard FTMS. Services trouvés : ${vus.join(', ') || 'aucun de connu'}.`);
+    if (!device.gatt.connected) throw new DOMException('Liaison coupée', 'NetworkError');
+    const e = new Error(`${nom} ne parle pas le standard FTMS. Services trouvés : ${vus.join(', ') || 'aucun de connu'}.`);
+    e.definitif = true;
+    throw e;
   }
 
-  async reconnecter(device) {
+  async reconnecter(device, tour) {
+    this.ouvert = false;
     for (let n = 1; n <= 5; n++) {
       this.onStatus('attente', `Signal perdu, nouvel essai ${n}/5…`);
       await new Promise((r) => setTimeout(r, 1500 * n));
-      if (this.device !== device || !this.voulu) return;
-      try { return await this.ouvrir(device); } catch { /* essai suivant */ }
+      if (this.tour !== tour) return;
+      try { return await this.ouvrir(device, tour); } catch { /* essai suivant */ }
     }
-    if (this.device !== device) return;
-    this.device = null;
+    if (this.tour !== tour) return;
+    this.deconnecter();
     this.onStatus('perdu', 'Tapis déconnecté');
   }
 
   deconnecter() {
-    this.voulu = false;
+    this.tour++;
+    this.ouvert = false;
     const d = this.device;
     this.device = null;
     if (d?.gatt.connected) d.gatt.disconnect();

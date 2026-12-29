@@ -11,7 +11,7 @@ export async function diagnostic(e, delai, env = {}) {
   const mac = /Mac/.test(ua), ios = /iPhone|iPad/.test(ua), autre = /Firefox|FxiOS/.test(ua) ? 'Firefox' : /Safari/.test(ua) && !/Chrome|Chromium|Edg/.test(ua) ? 'Safari' : '';
   let adaptateur = null;
   try { adaptateur = await Promise.race([nav.bluetooth?.getAvailability?.() ?? null, new Promise((r) => setTimeout(r, 1500, null))]); } catch { /* interdit dans un aperçu */ }
-  const details = `Détails : ${e.name} – ${e.message} · Bluetooth ${adaptateur === null ? 'inconnu' : adaptateur ? 'détecté' : 'non détecté'} · ${cadre ? 'page dans un aperçu' : 'page seule'} · ${ua}`;
+  const details = `Détails : ${e.name} – ${e.message}${e.journal ? ` · essais : ${e.journal}` : ''} · Bluetooth ${adaptateur === null ? 'inconnu' : adaptateur ? 'détecté' : 'non détecté'} · ${cadre ? 'page dans un aperçu' : 'page seule'} · ${ua}`;
   const R = (titre, ...aide) => ({ titre, aide, details });
   const bloque = /SecurityError|NotAllowedError/.test(e.name);
 
@@ -33,5 +33,10 @@ export async function diagnostic(e, delai, env = {}) {
   if (e.name === 'NotFoundError' && delai < 700) return R('Le navigateur a refusé d’afficher la liste des appareils.', OUVRIR, 'Si tu es déjà dans Chrome ou Edge, vérifie que le Bluetooth de l’ordinateur est allumé.');
   if (e.name === 'NotFoundError') return R('Aucun tapis choisi.',
     'Allume le tapis et reste à quelques mètres.', 'Ferme complètement l’application EQiSports du téléphone : le tapis n’accepte qu’une connexion à la fois.', 'Toujours absent de la liste ? Clique sur « Voir tous les appareils ».');
-  return R('Le tapis a été trouvé, mais la connexion a échoué.', 'Ferme l’application EQiSports du téléphone, ou coupe le Bluetooth du téléphone.', 'Éteins puis rallume le tapis, et réessaie.', 'Si ça bloque encore, envoie-moi une capture de cette fenêtre.');
+  if (e.definitif) return R('Ce tapis ne donne pas sa vitesse de la façon attendue.', 'Vérifie que tu as bien choisi « CITYSPORTS-Linker » dans la liste.', 'Si c’est le cas, envoie-moi une capture de cette fenêtre.');
+  return R('Le tapis a été trouvé, mais il coupe la liaison à chaque essai.',
+    'Coupe le Bluetooth du téléphone : le tapis n’accepte qu’un appareil à la fois, et EQiSports peut s’y reconnecter tout seul.',
+    /Windows/.test(ua) ? 'Paramètres Windows > Bluetooth et appareils : si « CITYSPORTS-Linker » est dans la liste, supprime-le. Il ne faut pas l’associer à cet endroit.' : 'Si le tapis est dans la liste Bluetooth de l’ordinateur, retire-le.',
+    'Débranche le tapis 10 secondes, rallume-le, puis rapproche l’ordinateur à moins de 3 mètres.',
+    'Clique sur « Chercher mon tapis ». Si ça bloque encore, envoie-moi une capture de cette fenêtre.');
 }

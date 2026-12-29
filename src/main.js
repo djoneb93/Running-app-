@@ -1,0 +1,207 @@
+import { Monde, HEURES, METEOS } from './monde.js';
+import { BIOMES } from './relief.js';
+import { Tapis } from './tapis.js';
+import { Son } from './son.js';
+
+const $ = (id) => document.getElementById(id);
+const VMAX = 22;
+const lire = () => { try { return JSON.parse(localStorage.runapp) || {}; } catch { return {}; } };
+const reglages = { lieu: 'foret', heure: 'matin', meteo: 'clair', qualite: 'moyenne', son: true, confort: false, ...lire() };
+const sauver = () => { try { localStorage.runapp = JSON.stringify(reglages); } catch { /* stockage refusé */ } };
+
+const etat = { enCours: false, source: 'manuel', cible: 0, v: 0, distance: 0, duree: 0, recu: 0, pente: null, fc: null, cadence: 0 };
+const son = new Son();
+const monde = new Monde($('vue'));
+
+// ————— Choix (lieu, heure, météo, qualité) —————
+const QUALITES = { basse: { nom: 'Légère' }, moyenne: { nom: 'Équilibrée' }, haute: { nom: 'Maximale' } };
+function appliquer(cle) {
+  if (cle === 'lieu') monde.reglerLieu(reglages.lieu);
+  if (cle === 'heure' || cle === 'meteo') monde.reglerCiel(reglages.heure, reglages.meteo);
+  if (cle === 'qualite') monde.reglerQualite(reglages.qualite);
+  son.ambiance(reglages.lieu, reglages.meteo);
+}
+for (const [cle, options] of Object.entries({ lieu: BIOMES, heure: HEURES, meteo: METEOS, qualite: QUALITES })) {
+  if (!options[reglages[cle]]) reglages[cle] = Object.keys(options)[0];
+  for (const zone of document.querySelectorAll(`[data-choix=${cle}]`)) {
+    for (const [val, o] of Object.entries(options)) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = o.nom; b.dataset.val = val;
+      b.setAttribute('aria-pressed', reglages[cle] === val);
+      b.onclick = () => {
+        if (reglages[cle] === val) return;
+        reglages[cle] = val;
+        sauver();
+        document.querySelectorAll(`[data-choix=${cle}] button`).forEach((x) => x.setAttribute('aria-pressed', x.dataset.val === val));
+        appliquer(cle);
+      };
+      zone.append(b);
+    }
+  }
+}
+for (const [id, cle, effet] of [
+  ['c-son', 'son', (v) => son.couper(!v)],
+  ['c-confort', 'confort', (v) => { monde.confort = v; }],
+]) {
+  $(id).checked = reglages[cle];
+  $(id).onchange = (e) => { reglages[cle] = e.target.checked; sauver(); effet(reglages[cle]); };
+  effet(reglages[cle]);
+}
+
+// ————— Tapis —————
+const message = (t) => { $('message').textContent = t; $('message').hidden = !t; };
+const tapis = new Tapis({
+  onData(d) {
+    if (d.kmh !== undefined) { etat.cible = Math.min(VMAX, d.kmh); etat.recu = performance.now(); }
+    if (d.pente !== undefined) etat.pente = d.pente;
+    if (d.fc !== undefined) etat.fc = d.fc;
+    if (d.cadence !== undefined) etat.cadence = d.cadence;
+  },
+  onStatus(s, texte) {
+    if (s === 'perdu') repasserManuel();
+    if (s === 'ok') { etat.source = 'tapis'; etat.cible = 0; message(''); }
+    $('etat').dataset.s = s;
+    $('etat').textContent = texte;
+    majMode();
+  },
+});
+function repasserManuel() {
+  Object.assign(etat, { source: 'manuel', cible: 0, pente: null, fc: null, cadence: 0 });
+}
+function majMode() {
+  const t = etat.source === 'tapis';
+  $('manuel').hidden = t;
+  for (const b of document.querySelectorAll('.b-tapis')) b.textContent = t ? 'Déconnecter le tapis' : 'Connecter le tapis';
+}
+async function connecter(tous) {
+  message('');
+  if (etat.source === 'tapis' && !tous) {
+    tapis.deconnecter();
+    repasserManuel();
+    $('etat').dataset.s = 'manuel';
+    $('etat').textContent = 'Vitesse manuelle';
+    return majMode();
+  }
+  if (!Tapis.disponible) return message("Ce navigateur ne donne pas accès au Bluetooth. Ouvre l'application dans Chrome ou Edge, sur ordinateur.");
+  try {
+    await tapis.connecter(tous);
+  } catch (e) {
+    if (e.name !== 'NotFoundError') message(`Connexion impossible : ${e.message}`);
+    if (!tapis.device) {
+      repasserManuel();
+      $('etat').dataset.s = 'manuel';
+      $('etat').textContent = 'Vitesse manuelle';
+      majMode();
+    }
+  }
+}
+document.querySelectorAll('.b-tapis').forEach((b) => { b.onclick = () => connecter(false); });
+document.querySelectorAll('.b-tous').forEach((b) => { b.onclick = () => connecter(true); });
+
+// ————— Vitesse manuelle —————
+const regler = (v) => {
+  if (etat.source !== 'manuel') return;
+  etat.cible = Math.round(Math.min(VMAX, Math.max(0, v)) * 10) / 10;
+  $('curseur').value = etat.cible;
+  $('cible').textContent = etat.cible.toLocaleString('fr-FR', { minimumFractionDigits: 1 });
+};
+$('curseur').max = VMAX;
+$('curseur').oninput = (e) => regler(+e.target.value);
+$('moins').onclick = () => regler(etat.cible - 0.5);
+$('plus').onclick = () => regler(etat.cible + 0.5);
+
+// ————— Séance —————
+let verrou;
+async function garderEcran() {
+  try { verrou = await navigator.wakeLock?.request('screen'); } catch { /* refusé : sans gravité */ }
+}
+document.addEventListener('visibilitychange', () => { if (etat.enCours && !document.hidden) garderEcran(); });
+
+function demarrer() {
+  etat.enCours = true;
+  document.body.dataset.phase = 'course';
+  son.demarrer();
+  garderEcran();
+  if (etat.source === 'manuel' && !etat.cible) regler(5);
+  montrer();
+}
+function terminer() {
+  etat.enCours = false;
+  verrou?.release().catch(() => {});
+  const km = etat.distance / 1000;
+  $('bilan').textContent = etat.duree >= 1
+    ? `Dernière sortie : ${km.toFixed(2).replace('.', ',')} km en ${duree(etat.duree)}, soit ${(km / (etat.duree / 3600)).toFixed(1).replace('.', ',')} km/h de moyenne.` : '';
+  etat.distance = etat.duree = 0;
+  regler(0);
+  $('panneau').hidden = true;
+  document.body.dataset.phase = 'accueil';
+  document.body.classList.remove('calme');
+}
+$('partir').onclick = demarrer;
+$('terminer').onclick = terminer;
+$('b-reglages').onclick = () => { $('panneau').hidden = !$('panneau').hidden; };
+$('b-plein').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
+
+let repos;
+function montrer() {
+  document.body.classList.remove('calme');
+  clearTimeout(repos);
+  repos = setTimeout(() => { if (etat.enCours && $('panneau').hidden) document.body.classList.add('calme'); }, 4000);
+}
+for (const ev of ['pointermove', 'pointerdown', 'keydown', 'focusin']) addEventListener(ev, montrer);
+addEventListener('keydown', (e) => {
+  if (!etat.enCours || e.ctrlKey || e.metaKey || e.altKey) return;
+  const surControle = e.target.closest?.('button, input');
+  if (e.key === 'ArrowUp') regler(etat.cible + 0.5);
+  else if (e.key === 'ArrowDown') regler(etat.cible - 0.5);
+  else if (e.key === ' ' && !surControle) regler(0);
+  else if (e.key === 'f') return $('b-plein').click();
+  else return;
+  e.preventDefault();
+});
+
+// ————— Affichage —————
+const deux = (n) => String(Math.floor(n)).padStart(2, '0');
+const duree = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}:${deux((s % 3600) / 60)}:${deux(s % 60)}` : `${deux(s / 60)}:${deux(s % 60)}`);
+const virgule = (n, d) => n.toFixed(d).replace('.', ',');
+function afficher() {
+  const kmh = etat.v * 3.6;
+  $('vitesse').textContent = virgule(kmh, 1);
+  $('distance').textContent = virgule(etat.distance / 1000, 2);
+  $('duree').textContent = duree(etat.duree);
+  const allure = kmh > 1 ? 3600 / kmh : 0;
+  $('allure').textContent = allure ? `${Math.floor(allure / 60)}:${deux(allure % 60)}` : '–';
+  $('z-pente').hidden = etat.pente === null;
+  if (etat.pente !== null) $('pente').textContent = virgule(etat.pente, 1);
+  $('z-fc').hidden = etat.fc === null;
+  if (etat.fc !== null) $('fc').textContent = etat.fc;
+}
+
+let avant = performance.now(), affiche = 0;
+function boucle(t) {
+  requestAnimationFrame(boucle);
+  const ecoule = Math.max(0, (t - avant) / 1000);
+  avant = t;
+  // Plus de nouvelles du tapis : on s'arrête plutôt que de continuer sur une vieille valeur.
+  if (etat.source === 'tapis' && performance.now() - etat.recu > 5000) etat.cible = 0;
+  const but = etat.enCours ? etat.cible / 3.6 : 0.9; // l'accueil avance doucement
+  // Compteurs sur le temps réel (10 s max, au cas où l'onglet était masqué) ; image sur un pas court.
+  const reel = Math.min(ecoule, 10), dt = Math.min(ecoule, 0.1);
+  etat.v += (but - etat.v) * (1 - Math.exp(-reel * 1.8));
+  if (but === 0 && etat.v < 0.03) etat.v = 0;
+  if (etat.enCours && etat.v > 0.1) { etat.distance += etat.v * reel; etat.duree += reel; }
+  if (monde.image(dt, etat.v, etat.cadence) && etat.enCours) son.pas(etat.v);
+  if (t - affiche > 200) { affiche = t; afficher(); }
+}
+
+try {
+  await monde.charger((p) => { $('jauge').style.transform = `scaleX(${p})`; });
+  ['qualite', 'heure', 'lieu'].forEach(appliquer);
+  document.body.dataset.phase = 'accueil';
+  $('partir').disabled = false;
+  requestAnimationFrame(boucle);
+} catch (e) {
+  console.error(e);
+  $('chargement').textContent = `Le monde 3D n'a pas pu démarrer : ${e.message}`;
+}
+if (location.hash === '#test') Object.assign(window, { monde, etat, tapis });

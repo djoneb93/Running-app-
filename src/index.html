@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Run App</title>
+<style>
+:root { --encre: #f6f4ee; --sombre: rgb(17 24 20 / .72); --trait: rgb(246 244 238 / .22); --accent: #ffc857; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #18211b; color: var(--encre); font: 500 16px/1.4 "Avenir Next", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; }
+#vue { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+button { font: inherit; color: inherit; background: none; border: 1px solid var(--trait); border-radius: 8px; padding: 9px 14px; cursor: pointer; }
+button:hover { background: rgb(246 244 238 / .12); }
+button[aria-pressed=true] { background: var(--encre); color: #18211b; border-color: var(--encre); }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.principal { background: var(--accent); color: #201805; border-color: var(--accent); font-weight: 700; font-size: 1.15rem; padding: 14px 30px; }
+.principal:hover { background: #ffd886; }
+.principal:disabled { opacity: .5; cursor: default; }
+.lien { border: 0; padding: 4px 0; text-decoration: underline; text-underline-offset: 3px; opacity: .85; font-size: .9rem; }
+.lien:hover { background: none; opacity: 1; }
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+legend { padding: 0 0 7px; font-size: .9rem; opacity: .8; }
+.choix { display: flex; flex-wrap: wrap; gap: 7px; }
+
+#accueil { position: fixed; inset: 0 auto 0 0; width: min(470px, 100%); padding: clamp(24px, 5vh, 56px) clamp(22px, 3vw, 44px); background: var(--sombre); backdrop-filter: blur(14px); display: flex; flex-direction: column; gap: 24px; overflow-y: auto; }
+#accueil > :first-child { margin-top: auto; } #accueil > :last-child { margin-bottom: auto; }
+h1 { font-size: clamp(2.6rem, 5vw, 3.6rem); line-height: 1; margin: 0; font-weight: 750; letter-spacing: -.035em; }
+p { margin: 0; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+#bilan:empty { display: none; }
+#chargement { font-size: .9rem; }
+.piste { height: 4px; background: var(--trait); margin-top: 8px; border-radius: 2px; overflow: hidden; }
+#jauge { height: 100%; background: var(--accent); transform: scaleX(0); transform-origin: left; }
+body:not([data-phase=chargement]) #chargement { display: none; }
+body[data-phase=course] #accueil, body:not([data-phase=course]) .course { display: none; }
+
+#mesures { position: fixed; left: clamp(16px, 2.6vw, 44px); bottom: clamp(16px, 3.4vh, 40px); display: flex; align-items: flex-end; gap: clamp(18px, 2.8vw, 46px); margin: 0; font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px rgb(0 0 0 / .65), 0 2px 22px rgb(0 0 0 / .55); }
+#mesures div { display: flex; flex-direction: column-reverse; }
+#mesures dt { font-size: clamp(.9rem, 1.15vw, 1.2rem); }
+#mesures dd { margin: 0; font-size: clamp(1.7rem, 3.5vw, 3.6rem); line-height: 1.05; font-weight: 650; letter-spacing: -.02em; }
+#mesures .grand dd { font-size: clamp(3.8rem, 9vw, 9.5rem); line-height: .88; font-weight: 750; letter-spacing: -.045em; min-width: 1.9em; }
+.voile { position: fixed; inset: auto 0 0; height: 34vh; pointer-events: none; background: linear-gradient(transparent, rgb(10 16 12 / .5)); }
+
+#barre { position: fixed; top: 16px; right: 16px; display: flex; gap: 8px; }
+#barre button, #manuel { background: var(--sombre); }
+#barre button:hover { background: rgb(17 24 20 / .92); }
+#manuel { position: fixed; right: clamp(16px, 2.6vw, 44px); bottom: clamp(16px, 3.4vh, 40px); display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; }
+#manuel button { width: 44px; height: 44px; font-size: 1.4rem; padding: 0; }
+#curseur { width: clamp(90px, 12vw, 200px); accent-color: var(--accent); }
+#manuel output { min-width: 5.4em; text-align: right; font-variant-numeric: tabular-nums; }
+#panneau { position: fixed; top: 72px; right: 16px; width: min(380px, calc(100% - 32px)); max-height: calc(100% - 200px); overflow-y: auto; padding: 20px; border-radius: 12px; background: rgb(17 24 20 / .9); display: grid; gap: 18px; }
+label { display: flex; gap: 10px; align-items: center; cursor: pointer; }
+input[type=checkbox] { width: 19px; height: 19px; accent-color: var(--accent); }
+#barre, #manuel { transition: opacity .4s; }
+.calme #barre, .calme #manuel { opacity: 0; pointer-events: none; }
+.calme { cursor: none; }
+#signal { position: fixed; top: 16px; left: 16px; max-width: min(560px, calc(100% - 32px)); display: grid; gap: 8px; justify-items: start; }
+#etat { padding: 8px 13px; border-radius: 8px; background: var(--sombre); font-size: .95rem; }
+#etat::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 9px; background: #a9b0aa; }
+#etat[data-s=ok]::before { background: #6fdc8c; } #etat[data-s=attente]::before { background: var(--accent); } #etat[data-s=perdu]::before { background: #ff7b6b; }
+#message { padding: 11px 14px; border-radius: 8px; background: #6e2219; overflow-wrap: anywhere; }
+body:not([data-phase=course]) #signal { left: auto; right: 16px; justify-items: end; }
+@media (max-width: 1100px) { #manuel { bottom: auto; top: 72px; right: 16px; } #panneau { top: 146px; } }
+@media (max-width: 620px) { #signal { top: 146px; } #mesures { flex-wrap: wrap; right: 16px; } #mesures .grand { width: 100%; } }
+@media (prefers-reduced-motion: reduce) { #barre, #manuel { transition: none; } }
+</style>
+</head>
+<body data-phase="chargement">
+<canvas id="vue" aria-label="Paysage qui défile à ta vitesse"></canvas>
+
+<main id="accueil">
+  <h1>Run App</h1>
+  <p>Le paysage avance à la vitesse de ton tapis.</p>
+  <p id="bilan"></p>
+  <fieldset><legend>Lieu</legend><div class="choix" data-choix="lieu"></div></fieldset>
+  <fieldset><legend>Heure</legend><div class="choix" data-choix="heure"></div></fieldset>
+  <fieldset><legend>Météo</legend><div class="choix" data-choix="meteo"></div></fieldset>
+  <div class="actions">
+    <button id="partir" class="principal" type="button" disabled>Commencer</button>
+    <button class="b-tapis" type="button">Connecter le tapis</button>
+  </div>
+  <button class="b-tous lien" type="button" style="align-self:start">Mon tapis n'apparaît pas dans la liste</button>
+  <div id="chargement" role="status">Les arbres poussent…<div class="piste"><div id="jauge"></div></div></div>
+</main>
+
+<div class="voile course"></div>
+<dl id="mesures" class="course">
+  <div class="grand"><dt>km/h</dt><dd id="vitesse">0,0</dd></div>
+  <div><dt>km</dt><dd id="distance">0,00</dd></div>
+  <div><dt>durée</dt><dd id="duree">00:00</dd></div>
+  <div><dt>min/km</dt><dd id="allure">–</dd></div>
+  <div id="z-pente" hidden><dt>pente %</dt><dd id="pente"></dd></div>
+  <div id="z-fc" hidden><dt>battements/min</dt><dd id="fc"></dd></div>
+</dl>
+
+<div id="signal"><div id="etat" data-s="manuel" role="status">Vitesse manuelle</div><div id="message" role="alert" hidden></div></div>
+<nav id="barre" class="course">
+  <button id="b-reglages" type="button">Réglages</button>
+  <button id="b-plein" type="button">Plein écran</button>
+  <button id="terminer" type="button">Terminer</button>
+</nav>
+<div class="course"><div id="manuel">
+  <button id="moins" type="button" aria-label="Ralentir">−</button>
+  <input id="curseur" type="range" min="0" step="0.1" value="0" aria-label="Vitesse">
+  <button id="plus" type="button" aria-label="Accélérer">+</button>
+  <output><span id="cible">0,0</span> km/h</output>
+</div></div>
+<section id="panneau" hidden aria-label="Réglages">
+  <fieldset><legend>Lieu</legend><div class="choix" data-choix="lieu"></div></fieldset>
+  <fieldset><legend>Heure</legend><div class="choix" data-choix="heure"></div></fieldset>
+  <fieldset><legend>Météo</legend><div class="choix" data-choix="meteo"></div></fieldset>
+  <fieldset><legend>Qualité d'image</legend><div class="choix" data-choix="qualite"></div></fieldset>
+  <label><input id="c-son" type="checkbox"> Sons de la nature et des pas</label>
+  <label><input id="c-confort" type="checkbox"> Caméra stable, sans balancement</label>
+  <div class="actions"><button class="b-tapis" type="button">Connecter le tapis</button></div>
+  <button class="b-tous lien" type="button" style="justify-self:start">Mon tapis n'apparaît pas dans la liste</button>
+</section>
+<script type="module">/*APP*/</script>
+</body>
+</html>

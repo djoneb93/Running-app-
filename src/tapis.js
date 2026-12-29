@@ -31,6 +31,11 @@ export function parseTreadmillData(v) {
       if (kcal !== 0xffff) out.kcal = kcal;
     }
     if (has(8)) { const fc = u8(); if (fc) out.fc = fc; }
+    if (has(9)) i += 1;                 // équivalent métabolique
+    if (has(10)) i += 2;                // temps écoulé
+    if (has(11)) i += 2;                // temps restant
+    if (has(12)) i += 4;                // force et puissance
+    if (has(13)) out.pas = u16() + (u8() << 16); // compteur de pas (Citysports CS-WP8)
   } catch (e) {
     if (!(e instanceof RangeError)) throw e; // trame tronquée : on garde ce qui a été lu
   }
@@ -40,6 +45,23 @@ export function parseTreadmillData(v) {
 /** Décode « RSC Measurement » (0x2A53). */
 export function parseRsc(v) {
   return { kmh: (v.getUint16(1, true) / 256) * 3.6, cadence: v.getUint8(3) };
+}
+
+/** Déduit la cadence (pas/min) du compteur de pas, sur les 12 dernières secondes. */
+export class Foulee {
+  constructor() { this.releves = []; }
+
+  /** Renvoie 0 tant que la mesure n'est pas fiable : l'application estime alors la foulée d'après la vitesse. */
+  mesurer(pas, t) {
+    let r = this.releves;
+    const dernier = r.at(-1);
+    if (dernier && (pas < dernier.pas || t - dernier.t > 3000)) r = this.releves = []; // remise à zéro ou arrêt
+    if (r.at(-1)?.pas !== pas) r.push({ pas, t });
+    while (t - r[0].t > 12000) r.shift();
+    if (r.length < 4 || r.at(-1).t - r[0].t < 5000) return 0;
+    const cadence = ((r.at(-1).pas - r[0].pas) * 60000) / (r.at(-1).t - r[0].t);
+    return cadence > 40 && cadence < 220 ? cadence : 0;
+  }
 }
 
 export class Tapis {
@@ -56,7 +78,7 @@ export class Tapis {
     const optionalServices = [FTMS, RSC, ...AUTRES];
     const device = await navigator.bluetooth.requestDevice(
       tous ? { acceptAllDevices: true, optionalServices }
-           : { filters: [{ services: [FTMS] }, { services: [RSC] }], optionalServices });
+           : { filters: [{ services: [FTMS] }, { services: [RSC] }, { namePrefix: 'CITYSPORTS' }], optionalServices });
     this.deconnecter();
     this.device = device;
     this.voulu = true;
@@ -76,6 +98,7 @@ export class Tapis {
     this.onStatus('attente', `Connexion à ${nom}…`);
     const server = await device.gatt.connect();
     const essais = [[FTMS, TREADMILL_DATA, parseTreadmillData], [RSC, RSC_MEASUREMENT, parseRsc]];
+    const foulee = new Foulee();
     for (const [service, carac, lire] of essais) {
       let c;
       try {
@@ -85,7 +108,10 @@ export class Tapis {
         throw e;
       }
       c.addEventListener('characteristicvaluechanged', (e) => {
-        if (this.device === device) this.onData(lire(e.target.value));
+        if (this.device !== device) return;
+        const d = lire(e.target.value);
+        if (d.pas !== undefined) d.cadence = foulee.mesurer(d.pas, performance.now());
+        this.onData(d);
       });
       await c.startNotifications();
       this.onStatus('ok', nom);

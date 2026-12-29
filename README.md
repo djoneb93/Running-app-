@@ -29,3 +29,7 @@ Ouvrir `dist/run-app.html` dans Chrome ou Edge sur ordinateur. Rien à installer
 | `src/son.js` | mer, vent, mouettes, pas |
 
 Crédits : three.js (MIT, dont `waternormals.jpg`) ; textures de sol et herbe d'ez-tree (MIT, voir `assets/LICENCE-ez-tree.txt`) ; personnages et animations Microsoft Rocketbox (MIT, voir `assets/gens/LICENCE-rocketbox.md`) ; bruits de pas Kenney (CC0) ; effets postprocessing (Zlib) et n8ao (CC0).
+
+## Tapis utilisé : Citysports CS-WP8
+
+Il s'annonce sous le nom `CITYSPORTS-Linker` et parle le standard FTMS (service 0x1826) : vitesse, distance, calories, durée et nombre de pas, environ deux fois par seconde. Le format a été vérifié avec les relevés publics du projet [OpenEQiSports](https://github.com/qhga/OpenEQiSports/tree/HEAD/protocol/CS-WP8). Le tapis se démarre et se règle avec sa télécommande ; l'application ne fait que lire. Fermer l'application EQiSports du téléphone avant de se connecter.

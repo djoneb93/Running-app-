@@ -158,6 +158,18 @@ addEventListener('keydown', (e) => {
   e.preventDefault();
 });
 
+// Regarder autour de soi : glisser avec la souris ou le doigt ; la vue revient ensuite vers l'avant.
+let prise = null, lache = 0;
+$('vue').addEventListener('pointerdown', (e) => { prise = [e.clientX, e.clientY]; $('vue').setPointerCapture(e.pointerId); });
+$('vue').addEventListener('pointermove', (e) => {
+  if (!prise) return;
+  const r = monde.regard, k = 2.2 / innerHeight;
+  r.x = Math.max(-2.4, Math.min(2.4, r.x + (e.clientX - prise[0]) * k));
+  r.y = Math.max(-0.9, Math.min(1.1, r.y + (e.clientY - prise[1]) * k));
+  prise = [e.clientX, e.clientY];
+});
+for (const ev of ['pointerup', 'pointercancel']) $('vue').addEventListener(ev, () => { prise = null; lache = performance.now(); });
+
 // ————— Affichage —————
 const deux = (n) => String(Math.floor(n)).padStart(2, '0');
 const duree = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}:${deux((s % 3600) / 60)}:${deux(s % 60)}` : `${deux(s / 60)}:${deux(s % 60)}`);
@@ -175,11 +187,22 @@ function afficher() {
   if (etat.fc !== null) $('fc').textContent = etat.fc;
 }
 
+/** Baisse la résolution par paliers si l'ordinateur ne suit pas (moins de 40 images par seconde). */
+let cumul = 0, images = 0;
+function surveiller(ecoule) {
+  if (ecoule > 1) { cumul = images = 0; return; } // onglet masqué
+  cumul += ecoule; images++;
+  if (cumul < 4) return;
+  if (images / cumul < 40 && monde.echelle > 0.6) { monde.echelle = Math.max(0.6, monde.echelle * 0.84); monde.redimensionner(); }
+  cumul = images = 0;
+}
+
 let avant = performance.now(), affiche = 0;
 function boucle(t) {
   requestAnimationFrame(boucle);
   const ecoule = Math.max(0, (t - avant) / 1000);
   avant = t;
+  surveiller(ecoule);
   // Plus de nouvelles du tapis : on s'arrête plutôt que de continuer sur une vieille valeur.
   if (etat.source === 'tapis' && performance.now() - etat.recu > 5000) etat.cible = 0;
   const but = etat.enCours ? etat.cible / 3.6 : 0.9; // l'accueil avance doucement
@@ -188,13 +211,14 @@ function boucle(t) {
   etat.v += (but - etat.v) * (1 - Math.exp(-reel * 1.8));
   if (but === 0 && etat.v < 0.03) etat.v = 0;
   if (etat.enCours && etat.v > 0.1) { etat.distance += etat.v * reel; etat.duree += reel; }
-  if (monde.image(dt, etat.v, etat.cadence) && etat.enCours) son.pas(etat.v);
+  if (!prise && t - lache > 2500) { const k = Math.exp(-dt * 1.6); monde.regard.x *= k; monde.regard.y *= k; }
+  if (monde.image(dt, etat.v, etat.cadence) && etat.enCours) son.pas(etat.v, reglages.meteo === 'pluie' || reglages.meteo === 'apres');
   if (t - affiche > 200) { affiche = t; afficher(); }
 }
 
 try {
   await monde.charger((p) => { $('jauge').style.transform = `scaleX(${p})`; });
-  ['heure', 'qualite'].forEach(appliquer);
+  ['qualite', 'heure'].forEach(appliquer);
   document.body.dataset.phase = 'accueil';
   $('partir').disabled = false;
   requestAnimationFrame(boucle);

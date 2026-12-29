@@ -1,4 +1,4 @@
-// Modèles 3D construits par le code : hôtels Art déco, tours, palmiers, mobilier de plage.
+// Modèles 3D construits par le code : palmiers, haies, mobilier de plage.
 // Chaque modèle est un objet { matériau: géométrie }, l'avant tourné vers +z.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -33,105 +33,6 @@ class Assemblage {
 }
 
 const BLANC = 0xf3eee4;
-
-/** Mur percé de fenêtres en retrait, avec casquettes horizontales typiques du Miami Art déco. */
-function facade(a, { w, etages, y0, haut, n, mur, liseré, graine, avancee = 0.6, vide = 0 }) {
-  const e = 0.28, pas = w / n, lf = pas * 0.66, hf = haut * 0.52, bas = haut * 0.26;
-  for (let f = 0; f < etages; f++) {
-    const y = y0 + f * haut;
-    a.boite('mur', [w, bas, e], [0, y + bas / 2, e / 2], mur);
-    a.boite('mur', [w, haut - bas - hf, e], [0, y + (haut + bas + hf) / 2, e / 2], mur);
-    for (let i = 0; i <= n; i++) {
-      const bout = i === 0 || i === n, lp = bout ? (pas - lf) / 2 : pas - lf;
-      const x = i === 0 ? -w / 2 + lp / 2 : i === n ? w / 2 - lp / 2 : -w / 2 + i * pas;
-      a.boite('mur', [lp, hf, e], [x, y + bas + hf / 2, e / 2], mur);
-    }
-    for (let i = 0; i < n; i++) {
-      const x = -w / 2 + (i + 0.5) * pas;
-      if (Math.abs(x) < vide / 2) continue;
-      a.vitre([lf, hf], [x, y + bas + hf / 2, 0.03], graine + f * 31 + i * 7);
-      a.boite('mur', [0.05, hf, 0.07], [x, y + bas + hf / 2, 0.07], BLANC);
-      a.boite('mur', [lf, 0.05, 0.07], [x, y + bas + hf * 0.62, 0.07], BLANC);
-      a.boite('mur', [lf + 0.16, 0.07, 0.16], [x, y + bas - 0.03, e + 0.04], BLANC);
-    }
-    if (avancee) a.boite('mur', [w * 0.985, 0.13, avancee], [0, y + bas + hf + 0.22, e + avancee / 2], liseré);
-  }
-}
-
-export function hotel({ w = 20, etages = 3, mur, accent, style, graine }) {
-  const a = new Assemblage(), haut = 3.3, rdc = 4, H = rdc + etages * haut, p = 24;
-  a.boite('mur', [w - 0.06, H, p], [0, H / 2, -p / 2], mur);
-  // Quatre faces : avant, puis les deux côtés que l'on voit en approchant.
-  facade(a, { w, etages, y0: rdc, haut, n: Math.round(w / 2.5), mur, liseré: style === 1 ? accent : BLANC, graine, vide: style === 2 ? 0 : 3.2 });
-  for (const s of [-1, 1]) {
-    a.m.makeRotationY(s * PI / 2).setPosition(s * w / 2, 0, -p / 2);
-    facade(a, { w: p, etages, y0: rdc, haut, n: 7, mur, liseré: BLANC, graine: graine + s * 50, avancee: 0 });
-    a.boite('mur', [p, rdc, 0.28], [0, rdc / 2, 0.14], mur);
-    a.m.identity();
-  }
-  // Rez-de-chaussée : baies vitrées sous une véranda.
-  for (let i = 0, n = Math.round(w / 3.3), l = w / n; i < n; i++) {
-    const x = -w / 2 + (i + 0.5) * l;
-    a.vitre([l - 0.4, 3], [x, 1.75, 0.04], graine + 900 + i);
-    a.boite('mur', [0.4, rdc, 0.3], [x - l / 2, rdc / 2, 0.15], BLANC);
-    a.cylindre('mur', [0.16, 0.18, 3.1, 14], [x - l / 2 + 0.2, 1.75, 3], BLANC);
-  }
-  a.boite('mur', [w + 0.4, 0.34, 3.7], [0, 3.46, 1.7], BLANC);
-  a.boite('mur', [w + 0.44, 0.13, 0.06], [0, 3.46, 3.57], accent);
-  a.boite('neon', [w + 0.3, 0.05, 0.05], [0, 3.25, 3.5], accent, 3);
-  a.boite('mur', [w + 0.4, 0.24, 4.2], [0, 0.12, 1.9], 0xd8cbb8);
-  a.boite('mur', [3, 0.12, 0.5], [0, 0.06, 4.2], 0xd8cbb8);
-  // Acrotère et décrochements.
-  for (const [ww, hh] of [[w + 0.3, 0.9], [w * 0.62, 1.7], [w * 0.38, 2.4]]) a.boite('mur', [ww, hh, 0.7], [0, H + hh / 2 - 0.1, -0.02], mur);
-  a.boite('mur', [w + 0.42, 0.14, 0.86], [0, H + 0.85, 0], BLANC);
-  a.boite('mur', [w * 0.62 + 0.12, 0.12, 0.84], [0, H + 1.65, 0], BLANC);
-  a.boite('mur', [6, 2.4, 5], [w * 0.2, H + 1.2, -14], mur);
-  if (style === 0) { // pylône central cannelé, souligné de néons
-    const hp = H - 3.6 + 4.6, y = 3.6 + hp / 2;
-    a.boite('mur', [2.9, hp, 1.1], [0, y, 0.5], BLANC);
-    for (const x of [-0.95, -0.32, 0.32, 0.95]) a.boite('mur', [0.26, hp - 0.6, 0.16], [x, y, 1.1], accent);
-    a.boite('mur', [1.7, 1.2, 0.9], [0, H + 5.5, 0.5], BLANC);
-    for (const x of [-1.5, 1.5]) a.boite('neon', [0.07, hp - 0.4, 0.07], [x, y, 1.08], accent, 4);
-  } else if (style === 1) { // trois bandeaux de couleur et mât
-    for (const k of [0, 1, 2]) a.boite('mur', [w * 0.6, 0.18, 0.12], [0, H + 0.2 + k * 0.42, 0.38], accent);
-    a.boite('mur', [2.6, H - 3.6, 0.5], [0, (H + 3.6) / 2, 0.45], accent);
-    a.vitre([1.5, H - 5.6], [0, (H + 3.6) / 2, 0.72], graine + 5);
-    a.cylindre('mur', [0.04, 0.09, 6, 8], [0, H + 5, 0], BLANC);
-    a.boite('neon', [w * 0.6, 0.06, 0.06], [0, H + 1.42, 0.42], accent, 4);
-  } else { // angles arrondis façon paquebot
-    for (const s of [-1, 1]) for (let f = 0; f < etages; f++) {
-      const y = rdc + f * haut, x = s * (w / 2 - 0.6);
-      a.cylindre('mur', [2.1, 2.1, 1.25, 28], [x, y + 0.62, -0.7], mur);
-      a.cylindre('verre', [1.9, 1.9, 1.5, 28], [x, y + 2, -0.7], 0x55656c, hash(f, s, graine) > 0.5 ? 0.7 : 0);
-      a.cylindre('mur', [2.5, 2.5, 0.16, 28], [x, y + 2.8, -0.7], accent);
-      a.cylindre('mur', [2.1, 2.1, 0.5, 28], [x, y + 3.08, -0.7], mur);
-    }
-    for (const x of [-1.6, 0, 1.6]) a.boite('mur', [0.28, 5.2, 1.6], [x, H + 1.8, 0.4], accent);
-  }
-  return a.fini();
-}
-
-/** Tour d'habitation : dalles, garde-corps en verre, baies toute hauteur. */
-export function tour({ w = 30, p = 20, etages = 22, mur = 0xefece5, courbe = 0, graine }) {
-  const a = new Assemblage(), h = 3.15, H = etages * h, n = Math.round(w / 4.2), l = w / n, b = 1.9;
-  a.boite('mur', [w - 3, H, p - 4], [0, H / 2, -p / 2], 0xd9d5cc);
-  for (let f = 0; f < etages; f++) {
-    const y = f * h, dec = courbe * Math.sin(f * 0.33);
-    a.boite('mur', [w + 0.6, 0.24, b * 2 + p], [dec, y + h, -p / 2], mur);
-    for (const [cote, larg, nb] of [[0, w, n], [1, p, 4], [-1, p, 4]]) {
-      if (cote) a.m.makeRotationY(cote * PI / 2).setPosition(cote * (w / 2 - 1.4), 0, -p / 2); else a.m.identity();
-      const ll = larg / nb;
-      for (let i = 0; i < nb; i++) a.vitre([ll - 0.12, h - 0.3], [-larg / 2 + (i + 0.5) * ll, y + h / 2 + 0.05, cote ? 0.02 : 0.05], graine + f * 17 + i * 5 + cote * 300);
-      a.m.identity();
-    }
-    a.ajouter('verre', new THREE.PlaneGeometry(w + 0.4, 1.05).translate(dec, y + 0.68, b - 0.03), 0x9fb6bb, 0);
-    a.boite('mur', [w + 0.5, 0.05, 0.06], [dec, y + 1.22, b - 0.03], 0xc9cdcd);
-  }
-  for (let i = 0; i <= n; i += 2) a.boite('mur', [0.3, H, b + 0.4], [-w / 2 + i * l, H / 2, b / 2 - 0.2], mur);
-  a.boite('mur', [w * 0.5, 5, p * 0.5], [0, H + 2.5, -p / 2], mur);
-  a.boite('mur', [w * 0.56, 0.4, p * 0.6], [0, H + 5, -p / 2], BLANC);
-  return a.fini();
-}
 
 /** Une palme : nervure arquée et folioles pendantes, en vraie géométrie. */
 function palme(pos, nor, cou, base, az, montee, L, nb, larg, teinte) {
@@ -234,7 +135,8 @@ export function massif({ taille: [w, h, p], cube, nb, feuille, teinte, graine })
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(cou, 3));
-  return { palmes: g };
+  // Cœur sombre : on ne voit pas à travers une haie dense.
+  return { palmes: g, ...(cube ? new Assemblage().boite('mur', [w * 0.86, h * 0.92, p * 0.97], [0, h * 0.46, 0], 0x142410).fini() : {}) };
 }
 
 /** Poste de sauveteurs coloré, sur pilotis. */

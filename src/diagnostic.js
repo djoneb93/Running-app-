@@ -1,6 +1,9 @@
 // Traduit un échec de connexion Bluetooth en explication claire et en gestes à faire.
 const OUVRIR = 'Télécharge le fichier run-app.html sur ton ordinateur, puis fais un clic droit dessus : « Ouvrir avec », Chrome ou Edge.';
 
+/** Réglage de Brave qui active le Bluetooth pour les sites. Une page n'a pas le droit d'ouvrir cette adresse ni de changer le réglage. */
+export const REGLAGE_BRAVE = 'brave://flags/#brave-web-bluetooth-api';
+
 /** delai : temps écoulé (ms) entre le clic et l'échec. env : pour les tests. */
 export async function diagnostic(e, delai, env = {}) {
   const nav = env.navigator ?? navigator, ua = nav.userAgent ?? '';
@@ -14,11 +17,15 @@ export async function diagnostic(e, delai, env = {}) {
 
   if (ios) return R('L’iPhone et l’iPad ne permettent pas cette connexion.', 'Ouvre l’application sur un ordinateur, dans Chrome ou Edge.');
   if (autre) return R(`${autre} ne sait pas se connecter en Bluetooth.`, OUVRIR);
+  const coupe = /globally disabled/i.test(e.message);
+  if (nav.brave && (coupe || (e.name === 'Absent' && !cadre))) return { ...R('Brave bloque le Bluetooth pour tous les sites. Il faut l’autoriser une fois.',
+    'Clique sur « Copier l’adresse du réglage », colle-la dans la barre d’adresse de Brave, puis appuie sur Entrée.',
+    'Sur la ligne surlignée « Web Bluetooth API », remplace « Default » ou « Disabled » par « Enabled ».',
+    'Clique sur « Relaunch » en bas de la page : Brave redémarre.',
+    'Rouvre Run App et clique sur « Connecter le tapis » : la liste des appareils s’affichera.'), copier: REGLAGE_BRAVE };
+  if (coupe) return R('Le navigateur bloque le Bluetooth pour tous les sites.', 'Ouvre run-app.html dans Chrome ou Edge, où il est autorisé par défaut.', 'Sur un ordinateur professionnel, ce blocage peut venir de l’administrateur.');
   if (cadre || bloque || /Electron|Claude\//.test(ua)) return R('La page est ouverte dans un aperçu, qui bloque le Bluetooth.', OUVRIR, 'Clique de nouveau sur « Connecter le tapis ».');
-  if (e.name === 'Absent') {
-    if (nav.brave) return R('Brave désactive le Bluetooth par défaut.', 'Ouvre plutôt le fichier dans Chrome ou Edge.');
-    return R('Ce navigateur ne donne pas accès au Bluetooth.', OUVRIR);
-  }
+  if (e.name === 'Absent') return R('Ce navigateur ne donne pas accès au Bluetooth.', OUVRIR);
   if (adaptateur === false || /adapter/i.test(e.message)) return R('Le Bluetooth de l’ordinateur est éteint ou introuvable.',
     mac ? 'Réglages Système > Bluetooth : active-le.' : 'Paramètres Windows > Bluetooth et appareils : active-le.',
     mac ? 'Réglages Système > Confidentialité et sécurité > Bluetooth : autorise ton navigateur, puis relance-le.' : 'Si rien n’apparaît à cet endroit, l’ordinateur n’a pas de Bluetooth : il faut une petite clé USB Bluetooth.',

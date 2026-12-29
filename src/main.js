@@ -89,10 +89,12 @@ function majMode() {
   for (const b of document.querySelectorAll('.b-tapis')) b.textContent = t ? 'Déconnecter le tapis' : 'Connecter le tapis';
 }
 // Fenêtre de connexion : elle s'ouvre à chaque clic et dit toujours ce qui se passe.
-const dire = (s, texte, aide = [], details = '') => {
+const dire = (s, texte, aide = [], details = '', copier = '') => {
   $('t-etat').dataset.s = s; $('t-etat').textContent = texte;
   $('t-aide').replaceChildren(...aide.map((x) => Object.assign(document.createElement('li'), { textContent: x })));
   $('t-details').textContent = details;
+  $('t-adresse').textContent = copier; $('t-adresse').hidden = $('t-copier').hidden = !copier;
+  $('t-copier').textContent = 'Copier l’adresse du réglage';
 };
 let essai = 0;
 async function connecter(tous) {
@@ -119,7 +121,7 @@ async function connecter(tous) {
     if (n !== essai) return;
     const d = await diagnostic(e, performance.now() - debut);
     if (n !== essai) return;
-    dire('erreur', d.titre, d.aide, d.details);
+    dire('erreur', d.titre, d.aide, d.details, d.copier);
     if (!tapis.device) {
       repasserManuel();
       $('etat').dataset.s = 'manuel';
@@ -128,6 +130,13 @@ async function connecter(tous) {
     }
   }
 }
+$('t-copier').onclick = async () => {
+  try { await navigator.clipboard.writeText($('t-adresse').textContent); } catch { // copie refusée : on sélectionne le texte
+    getSelection().selectAllChildren($('t-adresse'));
+    if (!document.execCommand('copy')) { $('t-copier').textContent = 'Fais Ctrl + C pour copier'; return; }
+  }
+  $('t-copier').textContent = 'Adresse copiée';
+};
 $('t-chercher').onclick = () => connecter(false);
 $('t-tous').onclick = () => connecter(true);
 $('t-fermer').onclick = () => $('d-tapis').close();
